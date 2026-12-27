@@ -14,6 +14,11 @@
   ],
   "releases": [
     {
+      "tag": "v0.1.0",
+      "date": "2026-10-11",
+      "prerelease": false
+    },
+    {
       "tag": "v0.2.0",
       "date": "2026-10-16",
       "prerelease": false
@@ -50,6 +55,10 @@
       {
         "date": "2026-11-14",
         "value": 25
+      },
+      {
+        "date": "2026-12-27",
+        "value": 32
       }
     ]
   }
