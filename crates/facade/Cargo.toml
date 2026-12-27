@@ -1,0 +1,54 @@
+[package]
+name = "fy-i18n-lang-tag"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "../../README.md"
+documentation = "https://docs.rs/fy-i18n-lang-tag"
+description = "no_std refinement-typed language and locale tag library built on fy-refine and modern Unicode UTS #35"
+
+[features]
+# Facade defaults to pure `no_std` with minimal dependencies; opt in to capabilities as needed
+default = []
+# Enable heap-allocated carrier support (`String`, `Box`, `Arc`, `Rc`, `Cow`)
+alloc = [
+    "fy-i18n-lang-tag-core/alloc",
+    "fy-i18n-lang-tag-valid?/alloc",
+    "fy-refine/alloc",
+]
+# Enable standard library support (implies `alloc`)
+std = [
+    "alloc",
+    "fy-i18n-lang-tag-core/std",
+    "fy-i18n-lang-tag-valid?/std",
+    "fy-refine/std",
+]
+# Enable optional transparent `serde` serialization and checked deserialization
+serde = [
+    "fy-i18n-lang-tag-core/serde",
+    "fy-i18n-lang-tag-valid?/serde",
+    "fy-refine/serde",
+]
+# Enable CLDR 49.1 registry validity, inference cache, Likely Subtags, canonicalization, and knowledge matching
+valid = ["dep:fy-i18n-lang-tag-valid"]
+# Enable syntax-only compile-time checked literal proc-macros (without pulling in `valid`)
+macro = ["dep:fy-i18n-lang-tag-macro"]
+# Explicitly enable registry-validated knowledge macros (enables `valid`, `macro`, and `fy-i18n-lang-tag-macro/valid`)
+valid-macro = ["valid", "macro", "fy-i18n-lang-tag-macro/valid"]
+
+[dependencies]
+fy-i18n-lang-tag-core = { workspace = true }
+fy-i18n-lang-tag-valid = { workspace = true, optional = true }
+fy-i18n-lang-tag-macro = { workspace = true, optional = true }
+fy-refine = { workspace = true }
+
+[lints]
+workspace = true
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]

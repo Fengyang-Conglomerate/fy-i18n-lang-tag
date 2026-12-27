@@ -1,0 +1,65 @@
+# Periodically generate repository Star and cumulative crates.io download history SVGs and archive them to the dedicated star-history branch
+name: Star History
+
+on:
+  schedule:
+    # Refresh daily at 02:30 UTC
+    - cron: "30 2 * * *"
+  release:
+    types: [published]
+  workflow_dispatch:
+  workflow_call:
+
+concurrency:
+  group: star-history
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    name: Update Star History Charts
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout or initialize star-history branch
+        shell: bash
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" star-history >/dev/null 2>&1; then
+            git clone --depth 1 --branch star-history "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" star-history-work
+          else
+            mkdir -p star-history-work
+            git -C star-history-work init -b star-history
+            git -C star-history-work remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          fi
+
+      - name: Generate star history charts via fy-starchart
+        uses: Fengyang-Conglomerate/fy-starchart-code@v0.2.0
+        with:
+          mode: repo
+          target: ${{ github.repository }}
+          secondary: crates
+          packages: fy-i18n-lang-tag,fy-i18n-lang-tag-core,fy-i18n-lang-tag-valid,fy-i18n-lang-tag-macro
+          langs: en,zh-CN
+          themes: dark,light
+          header-style: badges
+          history-path: star-history-work/data/history.json
+          output-dir: star-history-work/charts
+          file-prefix: star-chart
+          token: ${{ github.token }}
+
+      - name: Commit and push updated charts to star-history branch
+        shell: bash
+        run: |
+          cd star-history-work
+          git add data/history.json charts/
+          if git diff --cached --quiet; then
+            echo "No changes to star history data or charts."
+            exit 0
+          fi
+          git commit -m "chore(star-history): update star history charts"
+          git push origin HEAD:star-history

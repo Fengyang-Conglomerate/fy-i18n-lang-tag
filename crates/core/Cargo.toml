@@ -1,0 +1,36 @@
+[package]
+name = "fy-i18n-lang-tag-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+documentation = "https://docs.rs/fy-i18n-lang-tag-core"
+description = "Knowledge-free modern Unicode language tag syntax kernel built on fy-refine (no_std)"
+
+[features]
+# Default: pure `no_std` without heap allocation
+default = []
+# Enable heap-allocated carrier support (`String`, `Box`, `Arc`, `Rc`, `Cow`)
+alloc = ["fy-refine/alloc", "serde?/alloc"]
+# Enable standard library support (implies `alloc`)
+std = ["alloc", "fy-refine/std", "serde?/std"]
+# Enable optional transparent `serde` serialization and checked deserialization
+serde = ["dep:serde", "fy-refine/serde"]
+
+[dependencies]
+fy-refine = { workspace = true, features = ["macros"] }
+serde = { workspace = true, optional = true }
+
+[dev-dependencies]
+serde_json = "1"
+
+[lints]
+workspace = true
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
