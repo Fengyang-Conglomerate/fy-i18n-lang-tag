@@ -730,7 +730,6 @@ pub(crate) const fn scan_language_id_prefix_sep<const ALLOW_UNDERSCORE: bool>(
     origin: DiagnosticOrigin,
     stop_at_singleton: bool,
     stop_at_tkey: bool,
-    check_duplicates: bool,
 ) -> Result<(ParsedLanguageId, usize), ParseError> {
     let (lang_end, has_more) = next_segment_sep::<ALLOW_UNDERSCORE>(bytes, start);
     let lang_seg = slice_bytes(bytes, start, lang_end);
@@ -820,20 +819,7 @@ pub(crate) const fn scan_language_id_prefix_sep<const ALLOW_UNDERSCORE: bool>(
             phase = 2;
             end_of_id = seg_end;
         } else if is_raw_variant_bytes(seg) {
-            if let Some(vs) = var_start {
-                if check_duplicates
-                    && has_prior_duplicate_segment_sep::<ALLOW_UNDERSCORE>(
-                        bytes, vs, pos, seg, false,
-                    )
-                {
-                    return Err(ParseError::with_span(
-                        ParseErrorKind::DuplicateVariant,
-                        origin,
-                        pos,
-                        seg_end,
-                    ));
-                }
-            } else {
+            if var_start.is_none() {
                 var_start = Some(pos);
             }
             var_end = seg_end;
@@ -886,16 +872,8 @@ pub(crate) const fn scan_language_id_prefix(
     origin: DiagnosticOrigin,
     stop_at_singleton: bool,
     stop_at_tkey: bool,
-    check_duplicates: bool,
 ) -> Result<(ParsedLanguageId, usize), ParseError> {
-    scan_language_id_prefix_sep::<false>(
-        bytes,
-        start,
-        origin,
-        stop_at_singleton,
-        stop_at_tkey,
-        check_duplicates,
-    )
+    scan_language_id_prefix_sep::<false>(bytes, start, origin, stop_at_singleton, stop_at_tkey)
 }
 
 /// Scans and validates a standalone `LanguageId`.
@@ -907,7 +885,7 @@ pub(crate) const fn scan_language_id(
     if let Err(e) = check_basic_shape(bytes, origin) {
         return Err(e);
     }
-    let parsed = match scan_language_id_prefix(bytes, 0, origin, false, false, false) {
+    let parsed = match scan_language_id_prefix(bytes, 0, origin, false, false) {
         Ok((parsed, _)) => parsed,
         Err(e) => return Err(e),
     };
@@ -1041,9 +1019,8 @@ pub(crate) const fn scan_transform_extension_sep<const ALLOW_UNDERSCORE: bool>(
     let (tlang, fields_start) = if is_raw_transform_key_bytes(first_seg) {
         (None, first_pos)
     } else {
-        match scan_language_id_prefix_sep::<ALLOW_UNDERSCORE>(
-            bytes, first_pos, origin, false, true, false,
-        ) {
+        match scan_language_id_prefix_sep::<ALLOW_UNDERSCORE>(bytes, first_pos, origin, false, true)
+        {
             Ok((lang_id, next_pos)) => (Some(lang_id), next_pos),
             Err(e) => return Err(e),
         }
@@ -1648,8 +1625,7 @@ pub(crate) const fn scan_language_tag(
         return Err(e);
     }
 
-    let (language_id, mut pos) = match scan_language_id_prefix(bytes, 0, origin, true, false, false)
-    {
+    let (language_id, mut pos) = match scan_language_id_prefix(bytes, 0, origin, true, false) {
         Ok(v) => v,
         Err(e) => return Err(e),
     };
@@ -1848,7 +1824,7 @@ pub(crate) const fn scan_cldr_language_tag(
             Err(e) => return Err(e),
         }
     } else {
-        match scan_language_id_prefix_sep::<true>(bytes, 0, origin, true, false, false) {
+        match scan_language_id_prefix_sep::<true>(bytes, 0, origin, true, false) {
             Ok((lang_id, next_pos)) => (ParsedCldrLead::Language(lang_id), next_pos),
             Err(e) => return Err(e),
         }

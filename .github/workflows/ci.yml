@@ -43,6 +43,11 @@ jobs:
           tool: cargo-llvm-cov@0.9.4
       - name: Format check
         run: cargo fmt --all -- --check
+      - name: Verify CLDR generated tables and cldr-gen tool
+        run: |
+          cargo fmt --manifest-path tools/cldr-gen/Cargo.toml -- --check
+          cargo clippy --manifest-path tools/cldr-gen/Cargo.toml --all-targets --locked -- -D warnings
+          cargo run --manifest-path tools/cldr-gen/Cargo.toml --locked -- --check
       - name: Clippy check (feature matrix)
         run: |
           cargo clippy --workspace --all-targets --no-default-features --locked -- -D warnings

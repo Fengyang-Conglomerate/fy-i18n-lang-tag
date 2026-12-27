@@ -18,11 +18,11 @@ A `no_std` refinement-typed language and locale tag library built on [`fy-refine
 ## Key Features
 
 - **Pure modern UTS #35 fast path**: The primary parsing path strictly follows modern `unicode_bcp47_locale_id` (`-` separators only, `2*3ALPHA / 5*8ALPHA`, canonical casing, and ordered subtags); legacy BCP 47 forms (grandfathered tags, `extlang`, standalone `x-`) and CLDR underscores / `root` are explicitly isolated behind the `legacy` and `canonicalize` adapter boundaries.
-- **`fy-refine 0.3` dependent refinement and zero-cost abstractions**:
+- **`fy-refine 0.4` dependent refinement and zero-cost abstractions**:
   - Atomic subtags, base sequences, and Unicode `-u-` extensions (`IsRawUnicodeExtension` / `IsCanonicalUnicodeExtension`) are implemented as 100% white-box refinement predicates (zero `unsafe`);
   - Complete tags, extensions, RFC 4647 ranges, and CLDR 49.1 registry validity use view-anchored two-layer monotonic inheritance markers (`HasRaw*` ← `HasCanonical*` ← `HasValid*`, including `LanguageId ⊂ LanguageTag` and `BasicLanguageRange ⊂ ExtendedLanguageRange`), so any downstream `Subset<UserPred, _>` layering automatically inherits all extension methods, matching, and fallback capabilities;
   - Strictly fixed-length compact stack carriers `FixedAsciiStr<N>` (1-byte aligned, `Copy`, supporting cross-capacity and symmetric `str` comparison): `Language` 8B, `Script` 4B, `Region` 3B, `CoreTag` / `ValidCoreTag` 17B, `LanguageTag` / `ValidLanguageTag` 32B; under `alloc`, an additional 24-byte small-string-optimized (SSO) carrier `SmallAscii` (zero heap allocation up to `<= 23` bytes, spilling automatically to the heap for longer inputs without capacity errors) plus `String`, `Box<str>`, `Arc<str>`, and `Cow<'_, str>` heap parsing entry points; all stack, SSO, and heap carriers satisfying `PureBorrow<str>` as well as multi-layer nested `ValidLanguageTag` types support zero-allocation table lookups via `&str`, `&LanguageTagStr`, and `&ValidLanguageTagStr` out of the box.
-- **Deterministic knowledge layer (`valid` feature, pure `no_std`)**: Embeds frozen CLDR 49.1 and IANA registry snapshots compiled deterministically via an offline Python script into zero-relocation static tables; provides strict modern registry validation (including `-u-sd-` prefix consistency with explicit regions and exact-span `ValidationError`), read-only status queries, advisory IANA variant `Prefix` diagnostics, `#[refine(opaque)]` + `#[refine(cross_carrier)]` construction-time inference caches (`ResolvedCoreTag` / `ResolvedLanguageTag<C>`, supporting cross-carrier symmetric comparison and `Borrow<str>` / `Borrow<LanguageTagStr>` lookups), UTS #35 §4.3 `const fn` `maximize`/`minimize`, Annex C semantic alias canonicalization, and `KnowledgeFallbackIter` & `KnowledgeMatcher` following `parentLocales` (including `nonlikelyScript` rules).
+- **Deterministic knowledge layer (`valid` feature, pure `no_std`)**: Embeds frozen CLDR 49.1 and IANA registry snapshots compiled deterministically via the standalone pure-Rust tool `tools/cldr-gen` into zero-relocation static tables; provides strict modern registry validation (including `-u-sd-` prefix consistency with explicit regions and exact-span `ValidationError`), read-only status queries, advisory IANA variant `Prefix` diagnostics, `#[refine(opaque)]` + `#[refine(cross_carrier)]` construction-time inference caches (`ResolvedCoreTag` / `ResolvedLanguageTag<C>`, supporting cross-carrier symmetric comparison and `Borrow<str>` / `Borrow<LanguageTagStr>` lookups), UTS #35 §4.3 `const fn` `maximize`/`minimize`, Annex C semantic alias canonicalization, and `KnowledgeFallbackIter` & `KnowledgeMatcher` following `parentLocales` (including `nonlikelyScript` rules).
 - **Zero-`unsafe` compile-time procedural macros (`macro` / `valid-macro` features)**: Require source literals to be in strict canonical form (producing compile-time errors with canonical suggestions for non-canonical input), and expand to hygienic, zero-`unsafe` `const { ... }` re-verification expressions on the target side—compatible with `#![forbid(unsafe_code)]`, `const` / `static` evaluation, and renamed dependencies (`crate = alias`).
 
 ## Workspace Structure
@@ -48,6 +48,17 @@ The facade `fy-i18n-lang-tag` uses `default = []` (pure `no_std`, no heap alloca
 | `valid-macro` | Enables 11 CLDR 49.1 registry-validated compile-time checked procedural macros (automatically enables `valid` and `macro`) |
 
 ## Quick Start
+
+Add the dependency to your `Cargo.toml`:
+
+```toml
+[dependencies]
+# Default: pure no_std, no heap allocation, zero knowledge tables
+fy-i18n-lang-tag = "0.4"
+
+# To enable CLDR 49.1 validation, knowledge matching, and compile-time macros:
+# fy-i18n-lang-tag = { version = "0.4", features = ["valid-macro"] }
+```
 
 ```rust
 use fy_i18n_lang_tag::prelude::*;
@@ -92,8 +103,9 @@ assert_eq!(best.candidate.as_str(), "zh-Hant-HK");
 ## Local Verification & Data Reproduction
 
 ```bash
-# Re-verify frozen upstream SHA-256 digests and deterministically regenerate static tables
-python3 scripts/generate_cldr_data.py
+# Re-verify frozen upstream SHA-256 digests and deterministically regenerate (or offline-verify) static tables
+cargo run --manifest-path tools/cldr-gen/Cargo.toml
+cargo run --manifest-path tools/cldr-gen/Cargo.toml -- --check
 
 # Formatting, lints, documentation, and full-feature tests
 cargo fmt --all --check

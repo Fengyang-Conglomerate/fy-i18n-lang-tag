@@ -204,6 +204,7 @@ pub(crate) trait ByteSink {
 
     #[inline]
     fn push_title4(&mut self, src: &[u8]) {
+        debug_assert_eq!(src.len(), 4, "push_title4 requires exactly 4 bytes");
         if src.len() == 4 {
             self.push_byte(src[0].to_ascii_uppercase());
             self.push_byte(src[1].to_ascii_lowercase());

@@ -27,6 +27,10 @@ pub mod tag;
 /// Re-exports the underlying refinement framework [`fy_refine`] so callers and macro expansions reference a single consistent version contract.
 pub use fy_refine;
 
+/// Hidden self re-export enabling procedural macros with `crate = fy_i18n_lang_tag_core` to expand uniformly through `#crate_path::core::*`.
+#[doc(hidden)]
+pub use crate as core;
+
 #[cfg(feature = "alloc")]
 #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
 pub use carrier::SmallAscii;

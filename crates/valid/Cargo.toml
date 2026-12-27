@@ -15,9 +15,9 @@ description = "CLDR 49.1 registry validity, inference cache, and knowledge-based
 # Default: pure `no_std` without heap allocation
 default = []
 # Enable heap allocation support and propagate downstream
-alloc = ["fy-i18n-lang-tag-core/alloc", "fy-refine/alloc"]
+alloc = ["fy-i18n-lang-tag-core/alloc", "fy-refine/alloc", "serde?/alloc"]
 # Enable standard library support (implies `alloc`)
-std = ["alloc", "fy-i18n-lang-tag-core/std", "fy-refine/std"]
+std = ["alloc", "fy-i18n-lang-tag-core/std", "fy-refine/std", "serde?/std"]
 # Enable optional checked `serde` serialization and deserialization
 serde = ["dep:serde", "fy-i18n-lang-tag-core/serde", "fy-refine/serde"]
 

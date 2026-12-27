@@ -321,6 +321,42 @@ impl<const N: usize> PartialEq<FixedAsciiStr<N>> for &str {
     }
 }
 
+#[cfg(feature = "alloc")]
+#[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
+impl<const N: usize> PartialEq<alloc::string::String> for FixedAsciiStr<N> {
+    #[inline]
+    fn eq(&self, other: &alloc::string::String) -> bool {
+        self.as_str() == other.as_str()
+    }
+}
+
+#[cfg(feature = "alloc")]
+#[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
+impl<const N: usize> PartialEq<FixedAsciiStr<N>> for alloc::string::String {
+    #[inline]
+    fn eq(&self, other: &FixedAsciiStr<N>) -> bool {
+        self.as_str() == other.as_str()
+    }
+}
+
+#[cfg(feature = "alloc")]
+#[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
+impl<const N: usize> PartialEq<alloc::boxed::Box<str>> for FixedAsciiStr<N> {
+    #[inline]
+    fn eq(&self, other: &alloc::boxed::Box<str>) -> bool {
+        self.as_str() == other.as_ref()
+    }
+}
+
+#[cfg(feature = "alloc")]
+#[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
+impl<const N: usize> PartialEq<alloc::borrow::Cow<'_, str>> for FixedAsciiStr<N> {
+    #[inline]
+    fn eq(&self, other: &alloc::borrow::Cow<'_, str>) -> bool {
+        self.as_str() == other.as_ref()
+    }
+}
+
 impl<const N: usize, P, R> PartialEq<Subset<P, R>> for FixedAsciiStr<N>
 where
     R: ?Sized + HasView,
@@ -353,6 +389,33 @@ impl<const N: usize> PartialOrd<&str> for FixedAsciiStr<N> {
     #[inline]
     fn partial_cmp(&self, other: &&str) -> Option<Ordering> {
         Some(self.as_str().cmp(*other))
+    }
+}
+
+#[cfg(feature = "alloc")]
+#[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
+impl<const N: usize> PartialOrd<alloc::string::String> for FixedAsciiStr<N> {
+    #[inline]
+    fn partial_cmp(&self, other: &alloc::string::String) -> Option<Ordering> {
+        Some(self.as_str().cmp(other.as_str()))
+    }
+}
+
+#[cfg(feature = "alloc")]
+#[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
+impl<const N: usize> PartialOrd<alloc::boxed::Box<str>> for FixedAsciiStr<N> {
+    #[inline]
+    fn partial_cmp(&self, other: &alloc::boxed::Box<str>) -> Option<Ordering> {
+        Some(self.as_str().cmp(other.as_ref()))
+    }
+}
+
+#[cfg(feature = "alloc")]
+#[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
+impl<const N: usize> PartialOrd<alloc::borrow::Cow<'_, str>> for FixedAsciiStr<N> {
+    #[inline]
+    fn partial_cmp(&self, other: &alloc::borrow::Cow<'_, str>) -> Option<Ordering> {
+        Some(self.as_str().cmp(other.as_ref()))
     }
 }
 

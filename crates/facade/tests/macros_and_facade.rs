@@ -173,6 +173,97 @@ mod syntax_macros {
         assert_eq!(ext_range.as_str(), "es-*-419");
         assert_eq!(ext_str.as_str(), "es-*-419");
     }
+
+    #[test]
+    fn standalone_core_crate_path_override() {
+        use fy_i18n_lang_tag::core as standalone_core;
+
+        let lang = language!("zh", crate = standalone_core);
+        let scr = script!("Hans", crate = standalone_core);
+        let reg = region!("CN", crate = standalone_core);
+        let var = variant!("fonipa", crate = standalone_core);
+        let ukey = unicode_key!("ca", crate = standalone_core);
+        let ukey_str = unicode_key_str!("ca", crate = standalone_core);
+        let tkey = transform_key!("m0", crate = standalone_core);
+        let tkey_str = transform_key_str!("m0", crate = standalone_core);
+        let core = core_tag!("zh-Hans-CN", crate = standalone_core);
+        let id = language_id!("zh-Hans-CN", crate = standalone_core);
+        let id_str = language_id_str!("zh-Hans-CN", crate = standalone_core);
+        let tail_str = tag_tail_str!("u-ca-chinese", crate = standalone_core);
+        let tag = language_tag!("zh-Hans-CN", crate = standalone_core);
+        let tag_str = language_tag_str!("zh-Hans-CN", crate = standalone_core);
+        let br = basic_language_range!("zh-hans", crate = standalone_core);
+        let br_str = basic_language_range_str!("zh-hans", crate = standalone_core);
+        let er = extended_language_range!("zh-*-cn", crate = standalone_core);
+        let er_str = extended_language_range_str!("zh-*-cn", crate = standalone_core);
+
+        assert_eq!(lang.as_str(), "zh");
+        assert_eq!(scr.as_str(), "Hans");
+        assert_eq!(reg.as_str(), "CN");
+        assert_eq!(var.as_str(), "fonipa");
+        assert_eq!(ukey.as_str(), "ca");
+        assert_eq!(ukey_str.as_str(), "ca");
+        assert_eq!(tkey.as_str(), "m0");
+        assert_eq!(tkey_str.as_str(), "m0");
+        assert_eq!(core.language().as_str(), "zh");
+        assert_eq!(id.as_str(), "zh-Hans-CN");
+        assert_eq!(id_str.as_str(), "zh-Hans-CN");
+        assert_eq!(tail_str.as_str(), "u-ca-chinese");
+        assert_eq!(tag.as_str(), "zh-Hans-CN");
+        assert_eq!(tag_str.as_str(), "zh-Hans-CN");
+        assert_eq!(br.as_str(), "zh-hans");
+        assert_eq!(br_str.as_str(), "zh-hans");
+        assert_eq!(er.as_str(), "zh-*-cn");
+        assert_eq!(er_str.as_str(), "zh-*-cn");
+    }
+}
+
+#[test]
+fn facade_root_reexports_scores_and_extension_validators() {
+    use fy_i18n_lang_tag::{
+        ExtensionMatchScore, LanguageMatcher, StructuralMatcher, parse_language_tag,
+    };
+
+    let matcher = StructuralMatcher::new();
+    let score = matcher
+        .score(
+            &parse_language_tag("zh-Hans-CN-u-ca-chinese").unwrap(),
+            &parse_language_tag("zh-Hans-CN-u-ca-chinese").unwrap(),
+        )
+        .unwrap();
+    assert_eq!(score.extensions, ExtensionMatchScore::Exact);
+
+    #[cfg(feature = "valid")]
+    {
+        use fy_i18n_lang_tag::LanguageHeaderExt;
+        use fy_i18n_lang_tag::subtag::{parse_transform_key, parse_unicode_key};
+        use fy_i18n_lang_tag::{
+            RefinedStrExt, parse_language_id, parse_transform_extension, parse_unicode_extension,
+            validate_transform_extension, validate_transform_key, validate_unicode_extension,
+            validate_unicode_key, validate_variant_list,
+        };
+
+        assert!(validate_unicode_key(parse_unicode_key("ca").unwrap()).is_ok());
+        assert!(validate_transform_key(parse_transform_key("m0").unwrap()).is_ok());
+        assert!(
+            validate_unicode_extension(parse_unicode_extension("u-ca-gregory").unwrap()).is_ok()
+        );
+        assert!(
+            validate_transform_extension(parse_transform_extension("t-en-m0-bgn").unwrap()).is_ok()
+        );
+        let id = parse_language_id("sl-1994-biske-rozaj").unwrap();
+        let vl_owned = fy_i18n_lang_tag::VariantList::try_from_val(
+            fy_i18n_lang_tag::FixedAsciiStr::<32>::try_from_str(
+                id.variant_list().unwrap().as_str(),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            validate_variant_list(vl_owned).unwrap().as_str(),
+            "1994-biske-rozaj"
+        );
+    }
 }
 
 #[cfg(feature = "valid-macro")]
