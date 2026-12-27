@@ -27,6 +27,11 @@
       "tag": "v0.3.0",
       "date": "2026-12-27",
       "prerelease": false
+    },
+    {
+      "tag": "v0.4.0",
+      "date": "2026-12-27",
+      "prerelease": false
     }
   ],
   "secondary": {
@@ -58,7 +63,7 @@
       },
       {
         "date": "2026-12-27",
-        "value": 32
+        "value": 45
       }
     ]
   }
