@@ -1,5 +1,7 @@
 /target
+/tools/cldr-gen/target
 **/*.rs.bk
 .DS_Store
 __pycache__/
 *.pyc
+*.profraw

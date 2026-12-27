@@ -12,7 +12,10 @@ use fy_i18n_lang_tag_core::{
     RefinedStrExt, Region, Script, VariantMatchScore, parse_language, parse_region, parse_script,
 };
 
-use crate::generated::aliases::{LANGUAGE_ALIASES, SCRIPT_ALIASES, TERRITORY_ALIASES};
+use crate::generated::aliases::{
+    ComplexLanguageAlias, LANGUAGE_ALIASES, MULTI_FIELD_LANGUAGE_ALIASES, SCRIPT_ALIASES,
+    SINGLE_VARIANT_LANGUAGE_ALIASES, TERRITORY_ALIASES,
+};
 use crate::resolve::{
     ResolvedCoreTag, ResolvedLanguageTag, maximize_core_tag, resolve_tag_effective,
 };
@@ -330,63 +333,213 @@ fn canonical_region_for(lang: Language, script: Option<Script>, region: Region) 
 struct SideSnapshot {
     raw_core: CoreTag,
     canon_lang: Language,
+    /// Explicit region in the tag header (distinguishes top-level `Match` from `InferredMatch` derived via `likelySubtags`/`-u-sd-`).
     explicit_region: Option<Region>,
+    /// Region intent supplied via explicit region or `-u-sd-` subdivision code (used for `ParentLocaleRegion`, `SameParentRegion`, and `OneSideRegionUnspecified`).
+    specified_region: Option<Region>,
     eff_script: Option<Script>,
     eff_region: Option<Region>,
     cldr_key: CoreTag,
 }
 
+fn has_unconsumed_variant(variants: Option<&str>, consumed: &[&'static str], target: &str) -> bool {
+    let Some(raw) = variants else {
+        return false;
+    };
+    !consumed.contains(&target) && raw.split('-').any(|seg| seg == target)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn try_apply_complex_aliases(
+    rules: &[ComplexLanguageAlias],
+    lang: &mut Language,
+    script: &mut Option<Script>,
+    region: &mut Option<Region>,
+    variants: Option<&str>,
+    consumed: &mut [&'static str; 16],
+    consumed_len: &mut usize,
+) -> bool {
+    for rule in rules {
+        // Pure variant rewrite rules (not affecting language/script/region core fields) do not alter the core snapshot.
+        if rule.lang.is_empty()
+            && rule.script.is_empty()
+            && rule.region.is_empty()
+            && rule.rep_lang.is_empty()
+            && rule.rep_script.is_empty()
+            && rule.rep_region.is_empty()
+        {
+            continue;
+        }
+        let lang_ok = rule.lang.is_empty() || lang.as_str() == rule.lang;
+        let script_ok = rule.script.is_empty()
+            || script.as_ref().map(RefinedStrExt::as_str) == Some(rule.script);
+        let region_ok = rule.region.is_empty()
+            || region.as_ref().map(RefinedStrExt::as_str) == Some(rule.region);
+        let vars_ok = rule
+            .variants
+            .iter()
+            .all(|&v| has_unconsumed_variant(variants, &consumed[..*consumed_len], v));
+        if !(lang_ok && script_ok && region_ok && vars_ok) {
+            continue;
+        }
+
+        if !rule.lang.is_empty() {
+            *lang = if rule.rep_lang.is_empty() {
+                CoreTag::UND.language()
+            } else {
+                parse_language(rule.rep_lang).unwrap_or(CoreTag::UND.language())
+            };
+        } else if lang.as_str() == "und" && !rule.rep_lang.is_empty() {
+            *lang = parse_language(rule.rep_lang).unwrap_or(CoreTag::UND.language());
+        }
+
+        if !rule.script.is_empty() {
+            *script = if rule.rep_script.is_empty() {
+                None
+            } else {
+                parse_script(rule.rep_script).ok()
+            };
+        } else if script.is_none() && !rule.rep_script.is_empty() {
+            *script = parse_script(rule.rep_script).ok();
+        }
+
+        if !rule.region.is_empty() {
+            *region = if rule.rep_region.is_empty() {
+                None
+            } else {
+                parse_region(rule.rep_region).ok()
+            };
+        } else if region.is_none() && !rule.rep_region.is_empty() {
+            *region = parse_region(rule.rep_region).ok();
+        }
+
+        for &v in rule.variants {
+            if !consumed[..*consumed_len].contains(&v) && *consumed_len < consumed.len() {
+                consumed[*consumed_len] = v;
+                *consumed_len = consumed_len.saturating_add(1);
+            }
+        }
+        return true;
+    }
+    false
+}
+
+/// Iteratively reduces core fields per UTS #35 Annex C priority (multi-field `>= 2` -> single language `L` -> script `S` -> region `R` -> single variant `V`),
+/// returning the reduced `(lang, script, region, changed)`.
+fn reduce_core_aliases(
+    core: CoreTag,
+    variants: Option<&str>,
+) -> (Language, Option<Script>, Option<Region>, bool) {
+    let mut canon_lang = core.language();
+    let mut explicit_script = core.script().filter(|s| s.as_str() != "Zzzz");
+    let mut explicit_region = core.region().filter(|r| r.as_str() != "ZZ");
+    let mut consumed = [""; 16];
+    let mut consumed_len: usize = 0;
+    let mut alias_changed = false;
+
+    for _ in 0..8 {
+        if try_apply_complex_aliases(
+            MULTI_FIELD_LANGUAGE_ALIASES,
+            &mut canon_lang,
+            &mut explicit_script,
+            &mut explicit_region,
+            variants,
+            &mut consumed,
+            &mut consumed_len,
+        ) {
+            alias_changed = true;
+            continue;
+        }
+
+        let (new_lang, bonus_script, bonus_region) = canonical_primary_lang(canon_lang);
+        if new_lang != canon_lang || bonus_script.is_some() || bonus_region.is_some() {
+            canon_lang = new_lang;
+            if explicit_script.is_none() {
+                explicit_script = bonus_script;
+            }
+            if explicit_region.is_none() {
+                explicit_region = bonus_region;
+            }
+            alias_changed = true;
+            continue;
+        }
+
+        if let Some(sc) = explicit_script {
+            let mapped_sc = canonical_script(sc);
+            if mapped_sc != sc {
+                explicit_script = Some(mapped_sc);
+                alias_changed = true;
+                continue;
+            }
+        }
+
+        if let Some(rg) = explicit_region {
+            let mapped_rg = canonical_region_for(canon_lang, explicit_script, rg);
+            if mapped_rg != rg {
+                explicit_region = Some(mapped_rg);
+                alias_changed = true;
+                continue;
+            }
+        }
+
+        if try_apply_complex_aliases(
+            SINGLE_VARIANT_LANGUAGE_ALIASES,
+            &mut canon_lang,
+            &mut explicit_script,
+            &mut explicit_region,
+            variants,
+            &mut consumed,
+            &mut consumed_len,
+        ) {
+            alias_changed = true;
+            continue;
+        }
+
+        break;
+    }
+
+    (canon_lang, explicit_script, explicit_region, alias_changed)
+}
+
 impl SideSnapshot {
     fn from_resolved(
         core: CoreTag,
+        variants: Option<&str>,
         eff_script: Option<Script>,
         eff_region: Option<Region>,
         subdivision_region: Option<Region>,
     ) -> Self {
-        let (mut canon_lang, bonus_script, bonus_region) = canonical_primary_lang(core.language());
-        let explicit_script = core
-            .script()
-            .filter(|s| s.as_str() != "Zzzz")
-            .or(bonus_script)
-            .map(canonical_script);
-        let raw_explicit_region = core
-            .region()
-            .filter(|r| r.as_str() != "ZZ")
-            .or(bonus_region);
-        let explicit_region =
-            raw_explicit_region.map(|r| canonical_region_for(canon_lang, explicit_script, r));
+        let (mut canon_lang, explicit_script, explicit_region, alias_changed) =
+            reduce_core_aliases(core, variants);
+
         let canon_sd_region =
             subdivision_region.map(|r| canonical_region_for(canon_lang, explicit_script, r));
+        let specified_region = explicit_region.or(canon_sd_region);
 
-        // If primary language is `und` with a script, region, or `-u-sd-` clue (e.g. `und-US`, `und-TW`), resolve the actual language via `likelySubtags`.
+        // If primary language is `und` with a script, region, or `-u-sd-` clue (e.g., `und-US`, `und-TW`, `und-aaland`),
+        // resolve the actual language via `likelySubtags`.
         let und_with_clue = canon_lang.as_str() == "und"
-            && (explicit_script.is_some()
-                || explicit_region.is_some()
-                || canon_sd_region.is_some());
-
-        let region_changed = raw_explicit_region != explicit_region;
-        let lang_or_bonus_changed =
-            canon_lang != core.language() || bonus_script.is_some() || bonus_region.is_some();
+            && (explicit_script.is_some() || specified_region.is_some());
 
         let (final_script, final_region) = if und_with_clue {
-            let region_hint = explicit_region.or(canon_sd_region);
-            let max = maximize_core_tag(CoreTag::new(canon_lang, explicit_script, region_hint));
+            let max =
+                maximize_core_tag(CoreTag::new(canon_lang, explicit_script, specified_region));
             canon_lang = max.language();
             (
                 explicit_script.or(max.script()).map(canonical_script),
-                region_hint
+                specified_region
                     .or(max.region())
                     .map(|r| canonical_region_for(canon_lang, explicit_script, r)),
             )
-        } else if lang_or_bonus_changed || region_changed {
-            // When language/region alias substitution occurs (e.g. `iw` -> `he`, `cmn-u-sd-twtpe` -> `zh-Hant-TW`, `sr-CS` -> `sr-RS`),
-            // preserve the `-u-sd-` subdivision region hint while recomputing effective script and region.
-            let region_hint = explicit_region.or(canon_sd_region);
-            let canon_core = CoreTag::new(canon_lang, explicit_script, region_hint);
+        } else if alias_changed {
+            // When language/region/multi-field alias substitution occurs (e.g., `iw` -> `he`, `sgn-US` -> `ase`,
+            // `cmn-u-sd-twtpe` -> `zh-Hant-TW`, `sr-CS` -> `sr-RS`), preserve the `-u-sd-` subdivision region hint
+            // while recomputing effective script and region.
+            let canon_core = CoreTag::new(canon_lang, explicit_script, specified_region);
             let max = maximize_core_tag(canon_core);
             (
                 explicit_script.or(max.script()).map(canonical_script),
-                region_hint
+                specified_region
                     .or(max.region())
                     .map(|r| canonical_region_for(canon_lang, explicit_script, r)),
             )
@@ -400,13 +553,14 @@ impl SideSnapshot {
         let cldr_key = normalize_cldr_fallback_key(CoreTag::new(
             canon_lang,
             explicit_script.or(final_script),
-            explicit_region.or(final_region),
+            specified_region.or(final_region),
         ));
 
         Self {
             raw_core: core,
             canon_lang,
             explicit_region,
+            specified_region,
             eff_script: final_script,
             eff_region: final_region,
             cldr_key,
@@ -417,6 +571,7 @@ impl SideSnapshot {
         let resolved = ResolvedCoreTag::from_core_tag(core);
         Self::from_resolved(
             core,
+            None,
             resolved.effective_script(),
             resolved.effective_region(),
             None,
@@ -508,11 +663,11 @@ fn match_region(
     //    ancestor chain with the same canonical primary language (preventing `hi-Latn-US` from falsely
     //    matching `hi-Latn-IN` as `ParentLocaleRegion` through `en-IN`).
     let mut best_direct: Option<u8> = None;
-    if avail.explicit_region.is_some() {
+    if avail.specified_region.is_some() {
         for (dist, anc) in req_anc.iter().flatten().enumerate().skip(1) {
             if anc.language() == avail.canon_lang
                 && anc.region().is_some()
-                && anc.region() == avail.explicit_region
+                && anc.region() == avail.specified_region
             {
                 let d = dist.min(usize::from(u8::MAX)) as u8;
                 best_direct = Some(best_direct.map_or(d, |cur| cur.min(d)));
@@ -520,11 +675,11 @@ fn match_region(
             }
         }
     }
-    if req.explicit_region.is_some() {
+    if req.specified_region.is_some() {
         for (dist, anc) in avail_anc.iter().flatten().enumerate().skip(1) {
             if anc.language() == req.canon_lang
                 && anc.region().is_some()
-                && anc.region() == req.explicit_region
+                && anc.region() == req.specified_region
             {
                 let d = dist.min(usize::from(u8::MAX)) as u8;
                 best_direct = Some(best_direct.map_or(d, |cur| cur.min(d)));
@@ -536,8 +691,9 @@ fn match_region(
         return KnowledgeRegionMatch::ParentLocaleRegion { distance };
     }
 
-    // 2. Shared regional parent group (e.g. `en-GB` & `en-AU` under `en-001`, `en-AT` & `en-DE` under `en-150`, `es-AR` & `es-MX` under `es-419`).
-    if req.explicit_region.is_some() && avail.explicit_region.is_some() {
+    // 2. Shared regional parent group (e.g., `en-GB` / `en-u-sd-gbsct` & `en-AU` under `en-001`,
+    //    `en-AT` & `en-DE` under `en-150`, `es-AR` & `es-MX` under `es-419`).
+    if req.specified_region.is_some() && avail.specified_region.is_some() {
         let mut best_shared: Option<u8> = None;
         for (rd, ra) in req_anc.iter().flatten().enumerate().skip(1) {
             if ra.region().is_none() {
@@ -558,8 +714,8 @@ fn match_region(
         }
     }
 
-    // 3. At least one side has no explicit region (e.g. `en-GB` vs. generic `en`, or `zh-MO` vs. generic `zh-Hant`).
-    if req.explicit_region.is_none() || avail.explicit_region.is_none() {
+    // 3. At least one side has no region intent (neither explicit region nor `-u-sd-` subdivision hint, e.g., `en-GB` vs. generic `en`).
+    if req.specified_region.is_none() || avail.specified_region.is_none() {
         return KnowledgeRegionMatch::OneSideRegionUnspecified;
     }
 
@@ -631,8 +787,20 @@ where
     fn score(&self, requested: &R, available: &A) -> Option<Self::Score> {
         let (rs, rr, rsd) = resolve_tag_effective(requested);
         let (as_, ar, asd) = resolve_tag_effective(available);
-        let req_snap = SideSnapshot::from_resolved(requested.core_tag(), rs, rr, rsd);
-        let avail_snap = SideSnapshot::from_resolved(available.core_tag(), as_, ar, asd);
+        let req_snap = SideSnapshot::from_resolved(
+            requested.core_tag(),
+            requested.variant_list().map(RefinedStrExt::as_str),
+            rs,
+            rr,
+            rsd,
+        );
+        let avail_snap = SideSnapshot::from_resolved(
+            available.core_tag(),
+            available.variant_list().map(RefinedStrExt::as_str),
+            as_,
+            ar,
+            asd,
+        );
         score_tag_pair(*self, requested, &req_snap, available, &avail_snap)
     }
 }
@@ -653,12 +821,14 @@ where
         let avail_tag = available.as_tag_str();
         let req_snap = SideSnapshot::from_resolved(
             req_tag.core_tag(),
+            req_tag.variant_list().map(RefinedStrExt::as_str),
             requested.effective_script(),
             requested.effective_region(),
             requested.subdivision_region_hint(),
         );
         let avail_snap = SideSnapshot::from_resolved(
             avail_tag.core_tag(),
+            avail_tag.variant_list().map(RefinedStrExt::as_str),
             available.effective_script(),
             available.effective_region(),
             available.subdivision_region_hint(),
@@ -676,10 +846,17 @@ where
 
     fn score(&self, requested: &R, available: &ResolvedLanguageTag<CA>) -> Option<Self::Score> {
         let (rs, rr, rsd) = resolve_tag_effective(requested);
-        let req_snap = SideSnapshot::from_resolved(requested.core_tag(), rs, rr, rsd);
+        let req_snap = SideSnapshot::from_resolved(
+            requested.core_tag(),
+            requested.variant_list().map(RefinedStrExt::as_str),
+            rs,
+            rr,
+            rsd,
+        );
         let avail_tag = available.as_tag_str();
         let avail_snap = SideSnapshot::from_resolved(
             avail_tag.core_tag(),
+            avail_tag.variant_list().map(RefinedStrExt::as_str),
             available.effective_script(),
             available.effective_region(),
             available.subdivision_region_hint(),
@@ -699,12 +876,19 @@ where
         let req_tag = requested.as_tag_str();
         let req_snap = SideSnapshot::from_resolved(
             req_tag.core_tag(),
+            req_tag.variant_list().map(RefinedStrExt::as_str),
             requested.effective_script(),
             requested.effective_region(),
             requested.subdivision_region_hint(),
         );
         let (as_, ar, asd) = resolve_tag_effective(available);
-        let avail_snap = SideSnapshot::from_resolved(available.core_tag(), as_, ar, asd);
+        let avail_snap = SideSnapshot::from_resolved(
+            available.core_tag(),
+            available.variant_list().map(RefinedStrExt::as_str),
+            as_,
+            ar,
+            asd,
+        );
         score_tag_pair(*self, req_tag, &req_snap, available, &avail_snap)
     }
 }
@@ -719,12 +903,14 @@ impl LanguageMatcher<ResolvedCoreTag, ResolvedCoreTag> for KnowledgeMatcher {
     ) -> Option<Self::Score> {
         let req_snap = SideSnapshot::from_resolved(
             requested.core_tag(),
+            None,
             requested.effective_script(),
             requested.effective_region(),
             None,
         );
         let avail_snap = SideSnapshot::from_resolved(
             available.core_tag(),
+            None,
             available.effective_script(),
             available.effective_region(),
             None,

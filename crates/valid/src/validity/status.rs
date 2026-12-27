@@ -56,6 +56,12 @@ impl SubtagValidityStatus {
     }
 }
 
+/// Packs a 2..=3-byte ASCII subtag into a 24-bit unsigned integer key.
+///
+/// Invariant: CLDR 49.1 `validity/language.xml` and `validity/region.xml` contain only 2..=3-byte
+/// registered codes (no 5..=8-letter registered language codes), enforced at generation time by
+/// `tools/cldr-gen`; any syntactically valid 5..=8-letter language subtag returns `None` here
+/// (treated as unregistered).
 #[inline]
 const fn pack3(bytes: &[u8]) -> Option<u32> {
     if bytes.len() == 2 {

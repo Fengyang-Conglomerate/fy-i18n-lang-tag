@@ -1,0 +1,23 @@
+error: invalid language tag literal `zh_CN`: invalid primary language subtag at bytes 0..5
+ --> tests/ui/syntax/invalid_syntax_and_args.rs:4:27
+  |
+4 |     let _ = language_tag!("zh_CN");
+  |                           ^^^^^^^
+
+error: fixed capacity must be greater than 0
+ --> tests/ui/syntax/invalid_syntax_and_args.rs:5:41
+  |
+5 |     let _ = language_tag!("zh-Hans-CN", 0);
+  |                                         ^
+
+error: fixed capacity must appear before `crate = path`, e.g. `macro!("tag", 64, crate = alias)`
+ --> tests/ui/syntax/invalid_syntax_and_args.rs:6:67
+  |
+6 |     let _ = language_tag!("zh-Hans-CN", crate = fy_i18n_lang_tag, 64);
+  |                                                                   ^^
+
+error: language tag literal `zh-Hans-CN` requires 10 bytes, exceeding fixed capacity 5; pass a larger capacity such as `language_tag!("zh-Hans-CN", 10)` or use the `*_str!` view macro
+ --> tests/ui/syntax/invalid_syntax_and_args.rs:7:41
+  |
+7 |     let _ = language_tag!("zh-Hans-CN", 5);
+  |                                         ^

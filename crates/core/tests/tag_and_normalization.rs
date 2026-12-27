@@ -1171,7 +1171,7 @@ fn stack_fixed_ascii_subset_supports_zero_alloc_borrow_lookup() {
     extern crate alloc;
     use alloc::collections::BTreeSet;
 
-    // Via generalized `PureBorrow<str>` forwarding in `fy-refine` 0.3, the default 32-byte stack `LanguageTag`
+    // Via generalized `PureBorrow<str>` forwarding in `fy-refine`, the default 32-byte stack `LanguageTag`
     // supports typed lookup directly with `&str` and `&LanguageTagStr` without constructing temporary stack keys or switching to `String`.
     let mut stack_set: BTreeSet<LanguageTag> = BTreeSet::new();
     let zh = parse_language_tag("zh-Hans-CN").expect("zh");

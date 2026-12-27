@@ -1,0 +1,29 @@
+error: CLDR 49.1 validation failed for language tag `iw`: deprecated primary language subtag at bytes 0..2
+ --> tests/ui/valid/cldr49_rejections.rs:4:33
+  |
+4 |     let _ = valid_language_tag!("iw");
+  |                                 ^^^^
+
+error: CLDR 49.1 validation failed for language tag `zzz`: unregistered primary language subtag at bytes 0..3
+ --> tests/ui/valid/cldr49_rejections.rs:5:33
+  |
+5 |     let _ = valid_language_tag!("zzz");
+  |                                 ^^^^^
+
+error: CLDR 49.1 validation failed for language tag `en-u-ca`: invalid or unregistered unicode (-u-) value at bytes 5..7
+ --> tests/ui/valid/cldr49_rejections.rs:6:33
+  |
+6 |     let _ = valid_language_tag!("en-u-ca");
+  |                                 ^^^^^^^^^
+
+error: CLDR 49.1 validation failed for language tag `en-u-ca-islamicc`: deprecated unicode (-u-) value at bytes 8..16
+ --> tests/ui/valid/cldr49_rejections.rs:7:33
+  |
+7 |     let _ = valid_language_tag!("en-u-ca-islamicc");
+  |                                 ^^^^^^^^^^^^^^^^^^
+
+error: CLDR 49.1 validation failed for language tag `en-CA-u-sd-gbsct`: unicode (-u-sd-) subdivision region prefix does not match explicit region subtag at bytes 11..16
+ --> tests/ui/valid/cldr49_rejections.rs:8:33
+  |
+8 |     let _ = valid_language_tag!("en-CA-u-sd-gbsct");
+  |                                 ^^^^^^^^^^^^^^^^^^

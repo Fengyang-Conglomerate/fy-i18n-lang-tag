@@ -4,6 +4,31 @@ English | [简体中文](CHANGELOG.zh-CN.md)
 
 All notable changes to `fy-i18n-lang-tag` are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/).
 
+## [0.4.0] - 2026-12-27
+
+This release upgrades the underlying refinement dependency to [`fy-refine 0.4`](https://crates.io/crates/fy-refine), tightens RFC 5646 §2.1 legacy grandfathered tag enforcement, fixes pure `no_std` high-variant canonicalization and knowledge-matching edge cases, and replaces the Python data generation script with the standalone pure-Rust tool `tools/cldr-gen`.
+
+### Breaking Changes
+
+- **Upgraded underlying dependency to `fy-refine 0.4`**: The workspace upgrades its publicly re-exported `fy-refine` dependency to `"0.4"`. When comparing standard-library strings (such as `&str` or `String`) against a `Subset`, place the `Subset` on the left-hand side (e.g. `tag == "zh-Hans-CN"`) or use `PureEq::pure_eq` for symmetric comparisons.
+- **Strict RFC 5646 §2.1 irregular grandfathered contract**: `BCP47_LEGACY_RULES` now uses the data-driven `allow_extensions` field to distinguish valid `extlang` prefixes from irregular `grandfathered` whole tags; `canonicalize_bcp47_language_tag*` strictly rejects trailing extensions or private-use subtags appended to irregular `grandfathered` tags.
+
+### Added
+
+- **Standalone pure-Rust CLDR 49.1 data generator (`tools/cldr-gen`)**: Replaces the Python script with a workspace-`exclude`d Rust tool that reproduces frozen upstream SHA-256 verification and CLDR 49.1 XML / IANA registry parsing, supporting both regeneration and `--check` offline drift verification in CI.
+- **Additional `serde_normalize` carrier adapters**: Adds lenient normalizing deserialization modules `language_tag_small`, `language_id_small`, `language_id_cow`, `language_id_box`, and `language_id_arc`, and switches `language_tag_cow` to `deserialize_str` to preserve zero-copy borrowing when input is already canonical.
+- **Standalone `core` proc-macro path and facade root exports**: Adds a hidden self re-export in `fy-i18n-lang-tag-core` so syntax proc-macros work out of the box with `crate = fy_i18n_lang_tag_core`, and completes facade root re-exports for `ExtensionMatchScore` and extension `validate_*` constructors.
+- **Safe carrier comparisons and feature forwarding**: Completes safe forward comparisons on `FixedAsciiStr<N>` and `SmallAscii` against `str` / `String` / `Box<str>` / `Cow<'_, str>` / `Subset` as well as reverse equality against `String`, and forwards `serde?/alloc` and `serde?/std` in `fy-i18n-lang-tag-valid`.
+
+### Fixed
+
+- **Pure `no_std` canonicalization with >128 variants**: Implements allocation-free lexicographic minimum selection with automatic deduplication in the `no_std` overflow branch of `canonicalize`, while tracking variants consumed by multi-field aliases so alias replacement remains strictly ordered, duplicate-free, and panic-free.
+- **`KnowledgeMatcher` multi-field aliases and `-u-sd-` region matching**: Integrates multi-field and single-variant `languageAlias` reduction into `SideSnapshot` (covering `sgn-<REGION>`, `hy-arevmda`, `no-bokmal`, `und-aaland`, etc.) with `AliasEquivalent` tagging, and combines explicit regions with `-u-sd-` subdivision intent via `specified_region` to fix shared-parent and parent-child region matching.
+
+### Quality & Testing
+
+- Added comprehensive unit tests and `trybuild` compile-diagnostic UI tests for procedural macros (covering invalid syntax, zero capacity, argument order, non-canonical suggestions, CLDR 49.1 rejections, and standalone `core` paths), plus boundary and `serde_normalize` coverage tests across `core` and `valid`, raising workspace line coverage to 91%+.
+
 ## [0.3.0] - 2026-12-27
 
 This release is a complete architectural rewrite built on [`fy-refine 0.3`](https://crates.io/crates/fy-refine), split into a four-crate workspace (`fy-i18n-lang-tag`, `fy-i18n-lang-tag-core`, `fy-i18n-lang-tag-valid`, and `fy-i18n-lang-tag-macro`) with breaking API changes.

@@ -618,3 +618,119 @@ fn knowledge_matcher_aliases_families_cross_type_and_resolved_hot_path() {
     assert_eq!(best_res_core.candidate_index, 1);
     assert_eq!(best_res_core.score, best_core.score);
 }
+
+#[test]
+fn knowledge_matcher_multi_field_and_single_variant_aliases() {
+    let matcher = KnowledgeMatcher::new();
+
+    // `CoreTag`, `ResolvedCoreTag`, and `LanguageTag` all reduce multi-field `sgn-<REGION>` sign language aliases.
+    let sgn_us_core = matcher
+        .score_core_tag(core("sgn-US"), core("ase"))
+        .expect("sgn-US must match ase");
+    assert_eq!(
+        sgn_us_core.language,
+        KnowledgeLanguageMatch::AliasEquivalent
+    );
+    assert_eq!(sgn_us_core.region, KnowledgeRegionMatch::Match);
+
+    let sgn_gb_res = matcher
+        .score(
+            &ResolvedCoreTag::from_core_tag(core("sgn-GB")),
+            &ResolvedCoreTag::from_core_tag(core("bfi")),
+        )
+        .expect("sgn-GB must match bfi");
+    assert_eq!(sgn_gb_res.language, KnowledgeLanguageMatch::AliasEquivalent);
+
+    // Multi-field `lang-variant` and chained single-language + multi-field alias reduction.
+    let alias_pairs = [
+        ("sgn-US", "ase"),
+        ("hy-arevmda", "hyw"),
+        ("hye-arevmda", "hyw"),
+        ("no-bokmal", "nb"),
+        ("nor-bokmal", "nb"),
+        ("no-nynorsk", "nn"),
+        ("zh-hakka", "hak"),
+        ("cmn-hakka", "hak"),
+        ("art-lojban", "jbo"),
+        ("aa-saaho", "ssy"),
+        ("cel-gaulish", "xtg"),
+    ];
+    for (req_s, avail_s) in alias_pairs {
+        let req = parse_language_tag(req_s).unwrap();
+        let avail = parse_language_tag(avail_s).unwrap();
+        let score = matcher
+            .score(&req, &avail)
+            .unwrap_or_else(|| panic!("`{req_s}` must match `{avail_s}`"));
+        assert_eq!(
+            score.language,
+            KnowledgeLanguageMatch::AliasEquivalent,
+            "expected AliasEquivalent for `{req_s}` <-> `{avail_s}`"
+        );
+    }
+
+    // Single-variant rule `und-aaland` -> `und-AX` -> resolves via `likelySubtags` to `sv-Latn-AX`.
+    let und_aaland = parse_language_tag("und-aaland").unwrap();
+    let und_ax = parse_language_tag("und-AX").unwrap();
+    let sv_ax = parse_language_tag("sv-AX").unwrap();
+    let score_und = matcher
+        .score(&und_aaland, &und_ax)
+        .expect("und-aaland must match und-AX");
+    assert_eq!(score_und.region, KnowledgeRegionMatch::Match);
+    let score_sv = matcher
+        .score(&und_aaland, &sv_ax)
+        .expect("und-aaland must match sv-AX");
+    assert_eq!(score_sv.language, KnowledgeLanguageMatch::AliasEquivalent);
+    assert_eq!(score_sv.region, KnowledgeRegionMatch::Match);
+}
+
+#[test]
+fn knowledge_matcher_subdivision_region_intent_in_region_matching() {
+    let matcher = KnowledgeMatcher::new();
+
+    // `en-u-sd-gbsct` conveys `GB` subdivision intent, so it should prefer `en-AU` (shared `en-001` parent) over `en-US`.
+    let en_scot = parse_language_tag("en-u-sd-gbsct").unwrap();
+    let en_us = parse_language_tag("en-US").unwrap();
+    let en_au = parse_language_tag("en-AU").unwrap();
+    let en_generic = parse_language_tag("en").unwrap();
+    let en_gb = parse_language_tag("en-GB").unwrap();
+
+    let s_au = matcher.score(&en_scot, &en_au).unwrap();
+    let s_us = matcher.score(&en_scot, &en_us).unwrap();
+    let s_en = matcher.score(&en_scot, &en_generic).unwrap();
+    let s_gb = matcher.score(&en_scot, &en_gb).unwrap();
+
+    assert_eq!(
+        s_au.region,
+        KnowledgeRegionMatch::SameParentRegion { distance: 2 }
+    );
+    assert_eq!(s_us.region, KnowledgeRegionMatch::Different);
+    assert_eq!(s_en.region, KnowledgeRegionMatch::OneSideRegionUnspecified);
+    assert_eq!(s_gb.region, KnowledgeRegionMatch::InferredMatch);
+    assert!(s_gb > s_au && s_au > s_en && s_en > s_us);
+
+    let pool = [en_us, en_au];
+    let best = matcher
+        .select_best(&en_scot, &pool)
+        .expect("en-AU must beat en-US");
+    assert_eq!(best.candidate.as_str(), "en-AU");
+
+    // Both sides specify region via `-u-sd-`: `gbsct` <-> `aunsw` share `en-001` (`SameParentRegion`).
+    let en_nsw = parse_language_tag("en-u-sd-aunsw").unwrap();
+    let en_ca_us = parse_language_tag("en-u-sd-usca").unwrap();
+    let s_both_sd = matcher.score(&en_scot, &en_nsw).unwrap();
+    let s_diff_sd = matcher.score(&en_scot, &en_ca_us).unwrap();
+    assert_eq!(
+        s_both_sd.region,
+        KnowledgeRegionMatch::SameParentRegion { distance: 2 }
+    );
+    assert_eq!(s_diff_sd.region, KnowledgeRegionMatch::Different);
+
+    // `-u-sd-` subdivision intent also participates in direct `ParentLocaleRegion` (`pt-AO` -> `pt-PT`).
+    let pt_ao = parse_language_tag("pt-AO").unwrap();
+    let pt_lisbon = parse_language_tag("pt-u-sd-pt11").unwrap();
+    let s_pt = matcher.score(&pt_ao, &pt_lisbon).unwrap();
+    assert_eq!(
+        s_pt.region,
+        KnowledgeRegionMatch::ParentLocaleRegion { distance: 1 }
+    );
+}

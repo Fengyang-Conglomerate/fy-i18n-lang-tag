@@ -786,8 +786,7 @@ pub trait LanguageHeaderExt: HasCanonicalLanguageHeader {
     #[must_use]
     fn script(&self) -> Option<&ScriptStr> {
         let s = self.view().as_base();
-        match scan_language_id_prefix(s.as_bytes(), 0, DiagnosticOrigin::Input, true, false, false)
-        {
+        match scan_language_id_prefix(s.as_bytes(), 0, DiagnosticOrigin::Input, true, false) {
             Ok((parsed, _)) => parsed.script.map(|sp| {
                 // SAFETY: `HasCanonicalLanguageHeader` statically guarantees the script segment satisfies `IsCanonicalScript`.
                 unsafe { Subset::from_ref_unchecked(sp.slice_str(s)) }
@@ -800,8 +799,7 @@ pub trait LanguageHeaderExt: HasCanonicalLanguageHeader {
     #[must_use]
     fn region(&self) -> Option<&RegionStr> {
         let s = self.view().as_base();
-        match scan_language_id_prefix(s.as_bytes(), 0, DiagnosticOrigin::Input, true, false, false)
-        {
+        match scan_language_id_prefix(s.as_bytes(), 0, DiagnosticOrigin::Input, true, false) {
             Ok((parsed, _)) => parsed.region.map(|sp| {
                 // SAFETY: `HasCanonicalLanguageHeader` statically guarantees the region segment satisfies `IsCanonicalRegion`.
                 unsafe { Subset::from_ref_unchecked(sp.slice_str(s)) }
@@ -814,8 +812,7 @@ pub trait LanguageHeaderExt: HasCanonicalLanguageHeader {
     #[must_use]
     fn core_tag(&self) -> CoreTag {
         let s = self.view().as_base();
-        match scan_language_id_prefix(s.as_bytes(), 0, DiagnosticOrigin::Input, true, false, false)
-        {
+        match scan_language_id_prefix(s.as_bytes(), 0, DiagnosticOrigin::Input, true, false) {
             Ok((parsed, _)) => {
                 let Ok(lang) = parse_language(parsed.language.slice_str(s)) else {
                     unreachable!("HasCanonicalLanguageHeader guarantees valid language");
@@ -842,8 +839,7 @@ pub trait LanguageHeaderExt: HasCanonicalLanguageHeader {
     #[must_use]
     fn variant_list(&self) -> Option<&VariantListStr> {
         let s = self.view().as_base();
-        match scan_language_id_prefix(s.as_bytes(), 0, DiagnosticOrigin::Input, true, false, false)
-        {
+        match scan_language_id_prefix(s.as_bytes(), 0, DiagnosticOrigin::Input, true, false) {
             Ok((parsed, _)) => parsed.variants.map(|sp| {
                 // SAFETY: `HasCanonicalLanguageHeader` statically guarantees the variant segment satisfies `IsCanonicalVariantList`.
                 unsafe { Subset::from_ref_unchecked(sp.slice_str(s)) }

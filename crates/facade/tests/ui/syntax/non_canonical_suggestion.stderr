@@ -1,0 +1,11 @@
+error: language subtag literal `ZH` is not in canonical form; expected `zh`
+ --> tests/ui/syntax/non_canonical_suggestion.rs:4:23
+  |
+4 |     let _ = language!("ZH");
+  |                       ^^^^
+
+error: language tag literal `ZH-hans-cn-u-kn-TRUE` is not in canonical UTS #35 form; expected `zh-Hans-CN-u-kn`
+ --> tests/ui/syntax/non_canonical_suggestion.rs:5:27
+  |
+5 |     let _ = language_tag!("ZH-hans-cn-u-kn-TRUE");
+  |                           ^^^^^^^^^^^^^^^^^^^^^^

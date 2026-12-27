@@ -478,7 +478,319 @@ pub mod language_tag_cow {
             }
         }
 
-        deserializer.deserialize_string(NormVisitor)
+        deserializer.deserialize_str(NormVisitor)
+    }
+}
+
+#[cfg(feature = "alloc")]
+#[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
+/// Lenient normalizing `serde(with)` adapter module for `LanguageTag<SmallAscii>`
+/// (inline stack storage with zero heap allocation up to `<= 23` bytes, spilling automatically for longer inputs, and taking ownership of already-canonical owned strings without an extra copy).
+pub mod language_tag_small {
+    use alloc::string::String;
+    use core::fmt;
+    use fy_refine::subset::Subset;
+    use serde::de::{self, Deserializer, Visitor};
+    use serde::{Serialize, Serializer};
+
+    use crate::carrier::SmallAscii;
+    use crate::normalize::parse_language_tag_small;
+    use crate::parse::scanner::is_canonical_language_tag_bytes;
+    use crate::tag::LanguageTag;
+
+    /// Transparently serializes a canonical language tag as a string.
+    ///
+    /// # Errors
+    ///
+    /// Propagates errors from the underlying [`Serializer`].
+    #[inline]
+    pub fn serialize<S: Serializer>(
+        value: &LanguageTag<SmallAscii>,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        value.serialize(serializer)
+    }
+
+    /// Deserializes any well-formed language tag string and normalizes it into `LanguageTag<SmallAscii>`.
+    ///
+    /// # Errors
+    ///
+    /// Returns a deserialization error if the input does not conform to modern UTS #35 syntax.
+    pub fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<LanguageTag<SmallAscii>, D::Error> {
+        struct NormVisitor;
+
+        impl Visitor<'_> for NormVisitor {
+            type Value = LanguageTag<SmallAscii>;
+
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("a modern Unicode language tag")
+            }
+
+            #[inline]
+            fn visit_str<E: de::Error>(self, v: &str) -> Result<Self::Value, E> {
+                parse_language_tag_small(v).map_err(E::custom)
+            }
+
+            #[inline]
+            fn visit_string<E: de::Error>(self, v: String) -> Result<Self::Value, E> {
+                if is_canonical_language_tag_bytes(v.as_bytes()) {
+                    // SAFETY: `v` passed `is_canonical_language_tag_bytes`, containing only non-NUL 7-bit ASCII in strict canonical form.
+                    return Ok(unsafe {
+                        Subset::from_val_unchecked(SmallAscii::from_validated_string(v))
+                    });
+                }
+                parse_language_tag_small(&v).map_err(E::custom)
+            }
+        }
+
+        deserializer.deserialize_str(NormVisitor)
+    }
+}
+
+#[cfg(feature = "alloc")]
+#[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
+/// Lenient normalizing `serde(with)` adapter module for `LanguageId<SmallAscii>`.
+pub mod language_id_small {
+    use alloc::string::String;
+    use core::fmt;
+    use fy_refine::subset::Subset;
+    use serde::de::{self, Deserializer, Visitor};
+    use serde::{Serialize, Serializer};
+
+    use crate::carrier::SmallAscii;
+    use crate::normalize::parse_language_id_small;
+    use crate::parse::scanner::is_canonical_language_id_bytes;
+    use crate::tag::LanguageId;
+
+    /// Transparently serializes a canonical language identifier as a string.
+    ///
+    /// # Errors
+    ///
+    /// Propagates errors from the underlying [`Serializer`].
+    #[inline]
+    pub fn serialize<S: Serializer>(
+        value: &LanguageId<SmallAscii>,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        value.serialize(serializer)
+    }
+
+    /// Deserializes any well-formed language identifier string and normalizes it into `LanguageId<SmallAscii>`.
+    ///
+    /// # Errors
+    ///
+    /// Returns a deserialization error if the input does not conform to modern UTS #35 language identifier syntax.
+    pub fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<LanguageId<SmallAscii>, D::Error> {
+        struct NormVisitor;
+
+        impl Visitor<'_> for NormVisitor {
+            type Value = LanguageId<SmallAscii>;
+
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("a modern Unicode language identifier")
+            }
+
+            #[inline]
+            fn visit_str<E: de::Error>(self, v: &str) -> Result<Self::Value, E> {
+                parse_language_id_small(v).map_err(E::custom)
+            }
+
+            #[inline]
+            fn visit_string<E: de::Error>(self, v: String) -> Result<Self::Value, E> {
+                if is_canonical_language_id_bytes(v.as_bytes()) {
+                    // SAFETY: `v` passed `is_canonical_language_id_bytes`, containing only non-NUL 7-bit ASCII in strict canonical form.
+                    return Ok(unsafe {
+                        Subset::from_val_unchecked(SmallAscii::from_validated_string(v))
+                    });
+                }
+                parse_language_id_small(&v).map_err(E::custom)
+            }
+        }
+
+        deserializer.deserialize_str(NormVisitor)
+    }
+}
+
+#[cfg(feature = "alloc")]
+#[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
+/// Zero-copy-first normalizing `serde(with)` adapter module for `LanguageId<Cow<'de, str>>`.
+pub mod language_id_cow {
+    use alloc::borrow::Cow;
+    use alloc::string::String;
+    use core::fmt;
+    use fy_refine::subset::Subset;
+    use serde::de::{self, Deserializer, Visitor};
+    use serde::{Serialize, Serializer};
+
+    use crate::normalize::{parse_language_id_cow, parse_language_id_string};
+    use crate::parse::scanner::is_canonical_language_id_bytes;
+    use crate::tag::LanguageId;
+
+    /// Transparently serializes a canonical language identifier as a string.
+    ///
+    /// # Errors
+    ///
+    /// Propagates errors from the underlying [`Serializer`].
+    #[inline]
+    pub fn serialize<S: Serializer>(
+        value: &LanguageId<Cow<'_, str>>,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        value.serialize(serializer)
+    }
+
+    /// Deserializes and normalizes into `LanguageId<Cow<'de, str>>` (zero-copy when borrowed input is already canonical).
+    ///
+    /// # Errors
+    ///
+    /// Returns a deserialization error if the input does not conform to modern UTS #35 language identifier syntax.
+    pub fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<LanguageId<Cow<'de, str>>, D::Error> {
+        struct NormVisitor;
+
+        impl<'de> Visitor<'de> for NormVisitor {
+            type Value = LanguageId<Cow<'de, str>>;
+
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("a modern Unicode language identifier")
+            }
+
+            #[inline]
+            fn visit_borrowed_str<E: de::Error>(self, v: &'de str) -> Result<Self::Value, E> {
+                parse_language_id_cow(v).map_err(E::custom)
+            }
+
+            #[inline]
+            fn visit_str<E: de::Error>(self, v: &str) -> Result<Self::Value, E> {
+                let owned = parse_language_id_string(v).map_err(E::custom)?.into_inner();
+                // SAFETY: `owned` comes from `parse_language_id_string`, which strictly satisfies `IsCanonicalLanguageId`.
+                Ok(unsafe { Subset::from_val_unchecked(Cow::Owned(owned)) })
+            }
+
+            #[inline]
+            fn visit_string<E: de::Error>(self, v: String) -> Result<Self::Value, E> {
+                if is_canonical_language_id_bytes(v.as_bytes()) {
+                    // SAFETY: `v` passed `is_canonical_language_id_bytes`; take ownership directly with no extra allocation.
+                    return Ok(unsafe { Subset::from_val_unchecked(Cow::Owned(v)) });
+                }
+                let owned = parse_language_id_string(&v)
+                    .map_err(E::custom)?
+                    .into_inner();
+                // SAFETY: `owned` comes from `parse_language_id_string`, which strictly satisfies `IsCanonicalLanguageId`.
+                Ok(unsafe { Subset::from_val_unchecked(Cow::Owned(owned)) })
+            }
+        }
+
+        deserializer.deserialize_str(NormVisitor)
+    }
+}
+
+#[cfg(feature = "alloc")]
+#[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
+/// Lenient normalizing `serde(with)` adapter module for `Box<LanguageIdStr>`.
+pub mod language_id_box {
+    use alloc::boxed::Box;
+    use core::fmt;
+    use serde::de::{self, Deserializer, Visitor};
+    use serde::{Serialize, Serializer};
+
+    use crate::normalize::parse_language_id_box;
+    use crate::tag::LanguageIdStr;
+
+    /// Transparently serializes a boxed canonical language identifier slice as a string.
+    ///
+    /// # Errors
+    ///
+    /// Propagates errors from the underlying [`Serializer`].
+    #[inline]
+    pub fn serialize<S: Serializer>(
+        value: &LanguageIdStr,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        value.serialize(serializer)
+    }
+
+    /// Deserializes and normalizes into a compact heap slice `Box<LanguageIdStr>`.
+    ///
+    /// # Errors
+    ///
+    /// Returns a deserialization error if the input does not conform to modern UTS #35 language identifier syntax.
+    pub fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Box<LanguageIdStr>, D::Error> {
+        struct NormVisitor;
+
+        impl Visitor<'_> for NormVisitor {
+            type Value = Box<LanguageIdStr>;
+
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("a modern Unicode language identifier")
+            }
+
+            #[inline]
+            fn visit_str<E: de::Error>(self, v: &str) -> Result<Self::Value, E> {
+                parse_language_id_box(v).map_err(E::custom)
+            }
+        }
+
+        deserializer.deserialize_str(NormVisitor)
+    }
+}
+
+#[cfg(feature = "alloc")]
+#[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
+/// Lenient normalizing `serde(with)` adapter module for `Arc<LanguageIdStr>`.
+pub mod language_id_arc {
+    use alloc::sync::Arc;
+    use core::fmt;
+    use serde::de::{self, Deserializer, Visitor};
+    use serde::{Serialize, Serializer};
+
+    use crate::normalize::parse_language_id_arc;
+    use crate::tag::LanguageIdStr;
+
+    /// Transparently serializes a shared canonical language identifier slice as a string.
+    ///
+    /// # Errors
+    ///
+    /// Propagates errors from the underlying [`Serializer`].
+    #[inline]
+    pub fn serialize<S: Serializer>(
+        value: &LanguageIdStr,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        value.serialize(serializer)
+    }
+
+    /// Deserializes and normalizes into a shared heap slice `Arc<LanguageIdStr>`.
+    ///
+    /// # Errors
+    ///
+    /// Returns a deserialization error if the input does not conform to modern UTS #35 language identifier syntax.
+    pub fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Arc<LanguageIdStr>, D::Error> {
+        struct NormVisitor;
+
+        impl Visitor<'_> for NormVisitor {
+            type Value = Arc<LanguageIdStr>;
+
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("a modern Unicode language identifier")
+            }
+
+            #[inline]
+            fn visit_str<E: de::Error>(self, v: &str) -> Result<Self::Value, E> {
+                parse_language_id_arc(v).map_err(E::custom)
+            }
+        }
+
+        deserializer.deserialize_str(NormVisitor)
     }
 }
 

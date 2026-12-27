@@ -855,8 +855,76 @@ fn annex_c_canonicalize_core_modern_priority_and_bcp47_legacy() {
     let too_small = canonicalize_language_tag_fixed::<4>(&iw_fx).expect_err("4 < 5");
     assert_eq!(too_small.required, 5);
     assert_eq!(too_small.capacity, 4);
+}
 
-    // RFC 5646 BCP 47 legacy-compatible entry points are tested below.
+#[test]
+fn annex_c_canonicalize_overflow_variants_order_dedup_and_aliases() {
+    // Inputs with > 128 variants remain strictly sorted, deduplicated, and alias-aware in both pure `no_std` and `alloc`:
+    // 1) Main tag carries `alalc97`+`heploc` (duplicate after mapping), `baku1926`+`heploc` (inverted order after mapping),
+    //    `polytoni` (single variant alias), `arevmda` (multi-field `hy-arevmda -> hyw`), and `aaland` (single-variant region `AX`).
+    let mut raw_overflow = fy_i18n_lang_tag_core::FixedAsciiStr::<1200>::new();
+    raw_overflow
+        .try_push_str("hy-aaland-alalc97-arevmda-baku1926-heploc-polytoni")
+        .unwrap();
+    for i in 1..=130_u8 {
+        let seg = [
+            b'-',
+            b'v',
+            b'a',
+            b'r',
+            b'0' + (i / 100),
+            b'0' + ((i / 10) % 10),
+            b'0' + (i % 10),
+        ];
+        raw_overflow
+            .try_push_str(core::str::from_utf8(&seg).unwrap())
+            .unwrap();
+    }
+    let parsed_overflow = parse_language_tag_fixed::<1200>(raw_overflow.as_str()).unwrap();
+    let canon_overflow = canonicalize_language_tag_fixed::<1200>(&parsed_overflow).unwrap();
+    assert_eq!(canon_overflow.language().as_str(), "hyw");
+    assert_eq!(
+        canon_overflow.region().map(RefinedStrExt::as_str),
+        Some("AX")
+    );
+    let vars = canon_overflow.variant_list().unwrap().as_str();
+    assert!(vars.starts_with("alalc97-baku1926-polyton-var001-"));
+    assert!(vars.ends_with("-var130"));
+    assert_eq!(vars.split('-').filter(|&v| v == "alalc97").count(), 1);
+    assert_eq!(vars.split('-').count(), 133);
+    // Idempotence check.
+    let canon_overflow_twice = canonicalize_language_tag_fixed::<1200>(&canon_overflow).unwrap();
+    assert_eq!(canon_overflow, canon_overflow_twice);
+
+    // 2) `tlang` inside `-t-` with > 128 variants plus inverted `baku1926`+`heploc` and multi-field `hy-arevmda`.
+    let mut raw_tlang_overflow = fy_i18n_lang_tag_core::FixedAsciiStr::<1200>::new();
+    raw_tlang_overflow
+        .try_push_str("en-t-hy-arevmda-baku1926-heploc")
+        .unwrap();
+    for i in 1..=130_u8 {
+        let seg = [
+            b'-',
+            b'v',
+            b'a',
+            b'r',
+            b'0' + (i / 100),
+            b'0' + ((i / 10) % 10),
+            b'0' + (i % 10),
+        ];
+        raw_tlang_overflow
+            .try_push_str(core::str::from_utf8(&seg).unwrap())
+            .unwrap();
+    }
+    let parsed_tlang_overflow =
+        parse_language_tag_fixed::<1200>(raw_tlang_overflow.as_str()).unwrap();
+    let canon_tlang_overflow =
+        canonicalize_language_tag_fixed::<1200>(&parsed_tlang_overflow).unwrap();
+    assert!(
+        canon_tlang_overflow
+            .as_str()
+            .starts_with("en-t-hyw-alalc97-baku1926-var001-")
+    );
+    assert!(canon_tlang_overflow.as_str().ends_with("-var130"));
 }
 
 #[test]
@@ -881,8 +949,8 @@ fn annex_c_bcp47_legacy_and_span_rebasing() {
         assert_eq!(canon.as_str(), expected, "bcp47 canonicalize `{input}`");
     }
 
-    // Exact original-input span rebasing for non-ASCII, NUL bytes, and errors after legacy/extlang rewrites.
-    let non_ascii_legacy = "i-klingon-u-ca-中文";
+    // Exact original-input span rebasing for non-ASCII, NUL bytes, and errors after valid extlang legacy prefix rewrites.
+    let non_ascii_legacy = "zh-yue-u-ca-中文";
     let err_zh = match canonicalize_bcp47_language_tag(non_ascii_legacy) {
         Err(TagError::Parse(pe)) => pe,
         other => panic!("must reject non-ASCII in legacy rest, got {other:?}"),
@@ -891,7 +959,7 @@ fn annex_c_bcp47_legacy_and_span_rebasing() {
     let sp_zh = err_zh.span.expect("span");
     assert_eq!(&non_ascii_legacy[sp_zh.start..sp_zh.end], "中");
 
-    let nul_legacy = "i-klingon-x-\0evil";
+    let nul_legacy = "zh-yue-x-\0evil";
     let err_nul = match canonicalize_bcp47_language_tag(nul_legacy) {
         Err(TagError::Parse(pe)) => pe,
         other => panic!("must reject NUL in legacy rest, got {other:?}"),
@@ -899,10 +967,10 @@ fn annex_c_bcp47_legacy_and_span_rebasing() {
     assert_eq!(err_nul.kind, ParseErrorKind::NonAscii);
     assert_eq!(
         err_nul.span,
-        Some(DiagnosticSpan::new(DiagnosticOrigin::Input, 12, 13))
+        Some(DiagnosticSpan::new(DiagnosticOrigin::Input, 9, 10))
     );
 
-    let bad_rest_legacy = "i-klingon-u-ca-!";
+    let bad_rest_legacy = "zh-yue-u-ca-!";
     let err_bad = match canonicalize_bcp47_language_tag(bad_rest_legacy) {
         Err(TagError::Parse(pe)) => pe,
         other => panic!("must fail on `!`, got {other:?}"),
@@ -918,10 +986,42 @@ fn annex_c_bcp47_legacy_and_span_rebasing() {
     let sp_ext = err_ext.span.expect("span");
     assert_eq!(&bad_extlang[sp_ext.start..sp_ext.end], "!");
 
+    // Valid extlang rules permit trailing modern extensions or private-use subtags.
+    assert_eq!(
+        canonicalize_bcp47_language_tag("zh-yue-u-ca-gregory")
+            .unwrap()
+            .as_str(),
+        "yue-u-ca-gregory"
+    );
+    assert_eq!(
+        canonicalize_bcp47_language_tag("zh-cmn-Hans-u-ca-chinese")
+            .unwrap()
+            .as_str(),
+        "zh-Hans-u-ca-chinese"
+    );
+
     let shrunk =
         canonicalize_bcp47_language_tag_fixed::<8>("en-u-kb-yes").expect("en-u-kb fits in 8");
     assert_eq!(shrunk.as_str(), "en-u-kb");
-    assert!(canonicalize_bcp47_language_tag("i-enochian-u-ca-gregory").is_err());
+
+    // Strictly enforce RFC 5646 §2.1: all grandfathered whole tags reject trailing extensions or `-x-` private-use subtags.
+    for forbidden_grandfathered in [
+        "i-klingon-u-ca-gregory",
+        "i-klingon-x-foo",
+        "i-enochian-u-ca-gregory",
+        "i-default-u-ca-gregory",
+        "en-GB-oed-u-ca-gregory",
+        "sgn-BE-FR-x-foo",
+        "no-bok-u-ca-gregory",
+        "no-nyn-x-foo",
+        "zh-min-u-ca-gregory",
+        "zh-min-nan-u-ca-gregory",
+    ] {
+        assert!(
+            canonicalize_bcp47_language_tag(forbidden_grandfathered).is_err(),
+            "grandfathered tag with trailing extension must be rejected: `{forbidden_grandfathered}`"
+        );
+    }
 
     #[cfg(feature = "alloc")]
     {

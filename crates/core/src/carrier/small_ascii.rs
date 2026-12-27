@@ -12,6 +12,7 @@
 //!   hashing, and zero-allocation lookups via `Borrow<str>` / `Borrow<Subset<P, str>>` alongside
 //!   `FixedAsciiStr<N>`, `str`, `String`, and any [`Subset`].
 
+use alloc::borrow::Cow;
 use alloc::boxed::Box;
 use alloc::string::String;
 use core::borrow::Borrow;
@@ -156,11 +157,19 @@ impl SmallAscii {
     #[must_use]
     #[inline]
     pub(crate) fn from_validated_string(s: String) -> Self {
+        debug_assert!(
+            s.bytes().all(|b| b != 0 && b.is_ascii()),
+            "SmallAscii::from_validated_string requires non-NUL 7-bit ASCII bytes"
+        );
         if let Ok(inline) = FixedAsciiStr::<23>::try_from_str(&s) {
             Self {
                 repr: Repr::Inline(inline),
             }
         } else {
+            debug_assert!(
+                s.len() > Self::INLINE_CAPACITY,
+                "SmallAscii heap representation must strictly exceed INLINE_CAPACITY"
+            );
             Self {
                 repr: Repr::Heap(s.into_boxed_str()),
             }
@@ -247,6 +256,34 @@ impl PartialEq<SmallAscii> for &str {
     }
 }
 
+impl PartialEq<String> for SmallAscii {
+    #[inline]
+    fn eq(&self, other: &String) -> bool {
+        self.as_str() == other.as_str()
+    }
+}
+
+impl PartialEq<SmallAscii> for String {
+    #[inline]
+    fn eq(&self, other: &SmallAscii) -> bool {
+        self.as_str() == other.as_str()
+    }
+}
+
+impl PartialEq<Box<str>> for SmallAscii {
+    #[inline]
+    fn eq(&self, other: &Box<str>) -> bool {
+        self.as_str() == other.as_ref()
+    }
+}
+
+impl PartialEq<Cow<'_, str>> for SmallAscii {
+    #[inline]
+    fn eq(&self, other: &Cow<'_, str>) -> bool {
+        self.as_str() == other.as_ref()
+    }
+}
+
 impl<P, R> PartialEq<Subset<P, R>> for SmallAscii
 where
     R: ?Sized + HasView,
@@ -298,6 +335,27 @@ impl PartialOrd<&str> for SmallAscii {
     #[inline]
     fn partial_cmp(&self, other: &&str) -> Option<Ordering> {
         Some(self.as_str().cmp(*other))
+    }
+}
+
+impl PartialOrd<String> for SmallAscii {
+    #[inline]
+    fn partial_cmp(&self, other: &String) -> Option<Ordering> {
+        Some(self.as_str().cmp(other.as_str()))
+    }
+}
+
+impl PartialOrd<Box<str>> for SmallAscii {
+    #[inline]
+    fn partial_cmp(&self, other: &Box<str>) -> Option<Ordering> {
+        Some(self.as_str().cmp(other.as_ref()))
+    }
+}
+
+impl PartialOrd<Cow<'_, str>> for SmallAscii {
+    #[inline]
+    fn partial_cmp(&self, other: &Cow<'_, str>) -> Option<Ordering> {
+        Some(self.as_str().cmp(other.as_ref()))
     }
 }
 

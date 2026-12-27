@@ -13,6 +13,6 @@ Compile-time checked language tag literal procedural macros for the `fy-i18n-lan
 
 - Strictly requires source literals to be in canonical modern UTS #35 form (non-canonical input fails at compile time with direct canonical spelling suggestions);
 - Default features provide 18 syntax-only macros (covering subtags, `-u-`/`-t-` keys, `CoreTag`, `LanguageId`, `TagTail`, `LanguageTag`, and RFC 4647 ranges) **without pulling in `fy-i18n-lang-tag-valid` or CLDR data tables**; enabling the `valid` feature adds 11 CLDR 49.1 registry-validated macros;
-- After host-side validation, every macro expands to a hygienic, zero-`unsafe` `const { ... }` safe re-verification expression on the target side—supporting `const` / `static` evaluation, custom fixed capacities, and renamed crate paths via `crate = alias` (compatible with both the facade crate and standalone `fy-i18n-lang-tag-valid`).
+- After host-side validation, every macro expands to a hygienic, zero-`unsafe` `const { ... }` safe re-verification expression on the target side—supporting `const` / `static` evaluation, custom fixed capacities, and renamed crate paths via `crate = alias` (syntax macros work with the facade crate, standalone `fy-i18n-lang-tag-core`, and standalone `fy-i18n-lang-tag-valid`; knowledge macros work with the facade crate and standalone `fy-i18n-lang-tag-valid`).
 
 Dual-licensed under [Apache-2.0](https://github.com/Fengyang-Conglomerate/fy-i18n-lang-tag/blob/main/LICENSE-APACHE) OR [MIT](https://github.com/Fengyang-Conglomerate/fy-i18n-lang-tag/blob/main/LICENSE-MIT).

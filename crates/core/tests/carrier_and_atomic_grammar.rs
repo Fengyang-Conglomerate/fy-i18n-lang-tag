@@ -806,7 +806,7 @@ fn small_ascii_sso_layout_invariants_borrow_and_serde() {
         parse_language_id_small("sl-Latn-SI-1994-biske-lipaw-njiva-osojs-rozaj").expect("long lid");
     assert!(!lid_long.as_inner().is_inline());
 
-    // Via generalized `PureBorrow<str>` in `fy-refine` 0.3, look up directly by `&str` and `&LanguageTagStr`.
+    // Via generalized `PureBorrow<str>` in `fy-refine`, look up directly by `&str` and `&LanguageTagStr`.
     let mut set: BTreeSet<LanguageTag<SmallAscii>> = BTreeSet::new();
     set.insert(tag_short.clone());
     set.insert(tag_long.clone());

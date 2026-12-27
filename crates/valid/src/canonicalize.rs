@@ -162,6 +162,10 @@ impl VariantBag {
     fn iter(&self) -> impl Iterator<Item = Variant> + '_ {
         self.items.iter().copied()
     }
+
+    fn iter_refs(&self) -> impl Iterator<Item = &Variant> + '_ {
+        self.items.iter()
+    }
 }
 
 #[cfg(not(feature = "alloc"))]
@@ -246,6 +250,10 @@ impl VariantBag {
     fn iter(&self) -> impl Iterator<Item = Variant> + '_ {
         self.items[..self.len].iter().flatten().copied()
     }
+
+    fn iter_refs(&self) -> impl Iterator<Item = &Variant> + '_ {
+        self.items[..self.len].iter().flatten()
+    }
 }
 
 struct MutableLanguageId<'a> {
@@ -255,6 +263,9 @@ struct MutableLanguageId<'a> {
     variants: VariantBag,
     /// Used only in pure `no_std` when an extreme input carries > 128 variants; preserves the original sorted variant slice to avoid silent data loss.
     overflow_variants: Option<&'a str>,
+    /// Original variants consumed by multi-field or single-variant language alias rules in pure `no_std` overflow mode (zero heap allocation).
+    removed_overflow: [&'static str; 32],
+    removed_overflow_len: usize,
 }
 
 impl<'a> MutableLanguageId<'a> {
@@ -282,6 +293,8 @@ impl<'a> MutableLanguageId<'a> {
             region: core.region(),
             variants,
             overflow_variants: if overflow { variant_slice } else { None },
+            removed_overflow: [""; 32],
+            removed_overflow_len: 0,
         }
     }
 
@@ -337,12 +350,44 @@ impl<'a> MutableLanguageId<'a> {
             region,
             variants,
             overflow_variants,
+            removed_overflow: [""; 32],
+            removed_overflow_len: 0,
+        }
+    }
+
+    fn is_removed_overflow(&self, s: &str) -> bool {
+        self.removed_overflow[..self.removed_overflow_len].contains(&s)
+    }
+
+    fn has_variant(&self, s: &str) -> bool {
+        if let Some(raw) = self.overflow_variants
+            && !self.is_removed_overflow(s)
+            && raw.split('-').any(|seg| seg == s)
+        {
+            return true;
+        }
+        self.variants.contains_str(s)
+    }
+
+    fn remove_variant(&mut self, s: &'static str) {
+        let _ = self.variants.remove_str(s);
+        if self.overflow_variants.is_some()
+            && !self.is_removed_overflow(s)
+            && self.removed_overflow_len < self.removed_overflow.len()
+        {
+            self.removed_overflow[self.removed_overflow_len] = s;
+            self.removed_overflow_len = self.removed_overflow_len.saturating_add(1);
         }
     }
 
     /// Runs iterative UTS #35 Annex C `Processing LanguageIds` alias replacement with a dynamic convergence bound scaled by variant count for idempotence.
     fn canonicalize_aliases(&mut self) {
-        let max_passes = 8usize.saturating_add(self.variants.len().saturating_mul(2));
+        let extra_budget = if self.overflow_variants.is_some() {
+            32
+        } else {
+            self.variants.len().saturating_mul(2)
+        };
+        let max_passes = 8usize.saturating_add(extra_budget);
         for _ in 0..max_passes {
             if !self.apply_one_alias_pass() {
                 break;
@@ -358,7 +403,7 @@ impl<'a> MutableLanguageId<'a> {
                 || self.script.as_ref().map(RefinedStrExt::as_str) == Some(rule.script);
             let region_ok = rule.region.is_empty()
                 || self.region.as_ref().map(RefinedStrExt::as_str) == Some(rule.region);
-            let vars_ok = rule.variants.iter().all(|&v| self.variants.contains_str(v));
+            let vars_ok = rule.variants.iter().all(|&v| self.has_variant(v));
             if !(lang_ok && script_ok && region_ok && vars_ok) {
                 continue;
             }
@@ -394,7 +439,7 @@ impl<'a> MutableLanguageId<'a> {
             }
 
             for &v in rule.variants {
-                self.variants.remove_str(v);
+                self.remove_variant(v);
             }
             for &rv in rule.rep_variants {
                 if let Ok(v) = parse_variant(rv) {
@@ -595,10 +640,34 @@ fn emit_lang_id<O: TextOut>(
         }
     }
     if let Some(raw_overflow) = id.overflow_variants {
-        for seg in raw_overflow.split('-') {
-            let mapped = lookup_str_pair(VARIANT_ALIASES, seg).unwrap_or(seg);
+        // Allocation-free lexicographic minimum selection with automatic deduplication: merges mapped
+        // original variants and variants introduced by alias rules so output remains strictly sorted,
+        // duplicate-free, and syntactically canonical even when variant counts exceed stack slots
+        // and alias mapping introduces duplicates or inversions (e.g., `alalc97`+`heploc`, `baku1926`+`heploc`).
+        let mut prev_emitted: Option<&str> = None;
+        loop {
+            let mut cur_min: Option<&str> = None;
+            for seg in raw_overflow.split('-') {
+                if seg.is_empty() || id.is_removed_overflow(seg) {
+                    continue;
+                }
+                let mapped = lookup_str_pair(VARIANT_ALIASES, seg).unwrap_or(seg);
+                if prev_emitted.is_none_or(|p| mapped > p) && cur_min.is_none_or(|m| mapped < m) {
+                    cur_min = Some(mapped);
+                }
+            }
+            for v in id.variants.iter_refs() {
+                let s = v.as_str();
+                if prev_emitted.is_none_or(|p| s > p) && cur_min.is_none_or(|m| s < m) {
+                    cur_min = Some(s);
+                }
+            }
+            let Some(best) = cur_min else {
+                break;
+            };
             out.push_str("-")?;
-            out.push_str(mapped)?;
+            out.push_str(best)?;
+            prev_emitted = Some(best);
         }
     } else {
         for v in id.variants.iter() {
@@ -913,13 +982,14 @@ fn match_bcp47_legacy_prefix(s: &str) -> Option<(&'static str, &str)> {
 
     let prefix = &s[..lang_end];
     let rest = &s[lang_end..];
-    for &(legacy_key, replacement) in BCP47_LEGACY_RULES {
-        if prefix.eq_ignore_ascii_case(legacy_key) {
-            // Irregular grandfathered tags mapped to `-x-` private-use fallbacks (e.g. `i-enochian`) cannot carry trailing extensions in RFC 5646.
-            if replacement.contains("-x-") && !rest.is_empty() {
+    for rule in BCP47_LEGACY_RULES {
+        if prefix.eq_ignore_ascii_case(rule.legacy_key) {
+            // Strictly enforce RFC 5646 §2.1 ABNF: only `extlang` rules permit trailing modern extensions or `-x-` private-use subtags;
+            // grandfathered whole tags (e.g., `i-klingon`, `en-GB-oed`, `sgn-BE-FR`, `no-bok`, `zh-min-nan`) reject any non-empty suffix.
+            if !rule.allow_extensions && !rest.is_empty() {
                 return None;
             }
-            return Some((replacement, rest));
+            return Some((rule.replacement, rest));
         }
     }
     None

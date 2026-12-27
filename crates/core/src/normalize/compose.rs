@@ -237,7 +237,7 @@ pub fn with_tag_tail_string<T: ?Sized + HasCanonicalLanguageTag>(
 #[must_use]
 pub fn strip_tag_tail<T: ?Sized + HasCanonicalLanguageTag>(tag: &T) -> &LanguageTagStr {
     let s = tag.view().as_base();
-    match scan_language_id_prefix(s.as_bytes(), 0, DiagnosticOrigin::Input, true, false, false) {
+    match scan_language_id_prefix(s.as_bytes(), 0, DiagnosticOrigin::Input, true, false) {
         Ok((lid, _)) => {
             let core_end = match lid.region {
                 Some(r) => r.end,

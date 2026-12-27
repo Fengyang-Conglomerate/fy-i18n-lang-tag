@@ -46,6 +46,9 @@ fy-i18n-lang-tag-valid = { workspace = true, optional = true }
 fy-i18n-lang-tag-macro = { workspace = true, optional = true }
 fy-refine = { workspace = true }
 
+[dev-dependencies]
+trybuild = "1"
+
 [lints]
 workspace = true
 
