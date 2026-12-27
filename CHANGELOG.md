@@ -2,38 +2,34 @@
 
 English | [简体中文](CHANGELOG.zh-CN.md)
 
-## 0.2.0 — 2026-10-16
+All notable changes to `fy-i18n-lang-tag` are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/).
 
-This release rewrites the implementation and introduces breaking API changes from 0.1.0.
+## [0.3.0] - 2026-12-27
+
+This release is a complete architectural rewrite built on [`fy-refine 0.3`](https://crates.io/crates/fy-refine), split into a four-crate workspace (`fy-i18n-lang-tag`, `fy-i18n-lang-tag-core`, `fy-i18n-lang-tag-valid`, and `fy-i18n-lang-tag-macro`) with breaking API changes.
+
+### Breaking Changes
+
+- **New four-crate refinement architecture**: Replaces the previous `NormalTag<S>` / `PrivateUseTag<S>` / `Fixed<N>` / `Grow<N>` / `NormalTagView` hierarchy with contiguous canonical string carriers refined via `fy-refine::Subset<P, C>` (defaulting to a 32-byte, 1-byte-aligned fixed stack carrier `FixedAsciiStr<32>`, with polymorphic support for `str`, `SmallAscii`, `String`, `Box<str>`, `Arc<str>`, `Rc<str>`, `Cow<'_, str>`, and more) plus the compact `Copy` core triple `CoreTag` (17 bytes).
+- **Pure modern UTS #35 fast path**: Primary parsing entry points strictly enforce modern UTS #35 (`unicode_bcp47_locale_id`, `-` separators only, `2*3ALPHA / 5*8ALPHA`); CLDR underscores / `root` and legacy RFC 5646 forms (`grandfathered`, `extlang`, standalone `x-`) are isolated behind explicit adapter boundaries (`legacy` and `valid::canonicalize_bcp47_*`).
+- **Minimum Supported Rust Version (MSRV)**: Raised to Rust **1.88.0** (Edition 2024).
 
 ### Added
 
-- Zero-allocation borrowed `NormalTagView` and `PrivateUseTagView`, with `const` parsing.
-- Configurable `Fixed<N>` inline storage; optional `alloc` enables `Grow<N>` heap storage. Owned normal tags store their core in 15 bytes and index extension boundaries for borrowed projection.
-- Structured language, script, region, Unicode `u`, transformed `t`, and other-extension views, including extension-specific syntax checks.
-- Four-letter primary language subtags and transformed-language syntax in `t` extensions.
-- Six-level `MatchQuality`, single- and multiple-request matching, and structural fallback iteration.
-- Optional `unsafe` fast paths; default builds forbid unsafe code. Optional `serde` supports borrowed deserialization.
+- **White-box zero-`unsafe` syntax predicate system**: Atomic subtags, base sequences, and Unicode `-u-` extensions (`IsRawUnicodeExtension` / `IsCanonicalUnicodeExtension`, built on `fy-refine 0.3` `IterSplitBefore` + `IterCountGe` + `IterCountNe` + `define_const_val!`) are 100% white-box purely compositional predicates, paired with a single-pass allocation-free `const` byte scanner reporting `ParseError` with exact byte spans (`DiagnosticSpan`).
+- **View-anchored two-layer monotonic inheritance markers**: Introduces `HasRaw*` ← `HasCanonical*` ← `HasValid*` (including `LanguageId ⊂ LanguageTag` and `BasicLanguageRange ⊂ ExtendedLanguageRange`) and a complete suite of pure field projection operators `Get*`, enabling any downstream `Subset<UserPred, _>` layering to automatically inherit all extension methods, matching, and fallback capabilities.
+- **`SmallAscii` 24-byte SSO carrier (`alloc` feature)**: Stores up to `<= 23` bytes inline on the stack with zero heap allocation and transparently spills longer inputs to `Box<str>` without capacity errors; together with `fy-refine 0.3`'s generalized `PureBorrow<str>`, the default stack carriers (`LanguageTag` / `ValidLanguageTag`) as well as `SmallAscii` and heap carriers directly support zero-allocation container lookups via `&str`, `&LanguageTagStr`, and `&ValidLanguageTagStr`.
+- **Deterministic CLDR 49.1 / IANA knowledge crate (`valid` feature, pure `no_std`)**:
+  - Strict modern registry validity refinements (including `-u-sd-` prefix consistency against explicit regions), read-only status queries, and advisory IANA variant `Prefix` diagnostics;
+  - Construction-time inference caches `ResolvedCoreTag` / `ResolvedLanguageTag<C>` using `#[refine(opaque)]` (supporting `#[refine(cross_carrier)]` cross-carrier symmetric comparisons and zero-allocation `Borrow<str>` / `Borrow<LanguageTagStr>` / `Borrow<CoreTag>` lookups);
+  - UTS #35 §4.3 `const fn` `maximize` / `minimize`, Annex C semantic alias canonicalization, `KnowledgeFallbackIter` following `parentLocales` (including `nonlikelyScript`), and multi-tier `KnowledgeMatcher` (with cached `Resolved*` fast paths).
+- **Zero-`unsafe` compile-time procedural macros (`macro` / `valid-macro` features)**: Provides 18 syntax-only macros (with zero CLDR table dependencies) and 11 CLDR 49.1 registry-validated macros; non-canonical literals fail at compile time with canonical form suggestions, expanding to `#![forbid(unsafe_code)]`-clean `const { ... }` re-verification expressions on the target side.
+- **Full RFC 4647 support and reparse-free editing**: Adds `BasicLanguageRange` / `ExtendedLanguageRange`, `basic_filter` / `extended_filter` / `basic_lookup`, `compose_language_tag*` / `with_core_tag*` / `with_tag_tail*` / `strip_tag_tail`, as well as strict canonical `serde` support and lenient normalizing `serde_normalize` adapters.
 
-### Changed / migration from 0.1
+## [0.2.0] - 2026-10-16
 
-- Replace the old `Tag` enum with separate `NormalTag<S>` and `PrivateUseTag<S>` entry points. The old `Subtag` and component construction APIs have been replaced by the new view/storage APIs.
-- Owned parsing now returns the corresponding module's `TagError`, separating syntax and capacity errors. Borrowed parsing returns that module's `ParseError`.
-- Specify storage through a type annotation, for example `let tag: NormalTag = NormalTag::parse("en-US")?;`. Default owned storage is `Fixed<32>`; choose a larger capacity or `Grow` for larger stored content. Capacity exhaustion is an error.
-- `script()` and `region()` return optional string slices; use `script_view()` and `region_view()` for typed views.
-- `alloc` is no longer required by default. Enable it explicitly when using `Grow`.
-- Minimum supported Rust version is 1.86.0 (Rust 2024 edition), down from the 0.1.0 declaration of 1.98.
+- Rewritten as a no-`alloc` modern language tag parsing, canonicalization, and structural matching library based on `NormalTag<S>` / `PrivateUseTag<S>` and `NormalTagView` (MSRV 1.86.0).
 
-### Validation and release checks
+## [0.1.0] - 2026-10-15
 
-- Normalization covers ASCII casing and extension-singleton ordering, with private use last. Parsing validates supported syntax, not IANA registration or complete Unicode locale canonicalization; it does not infer missing language components.
-- Corrected both README examples and added executable checks for both languages.
-- CI checks MSRV and stable, both feature extremes, formatting, Clippy, rustdoc, packaging, coverage, and wasm32/thumbv7m `no_std` builds. Tag pushes do not duplicate main CI.
-
-- Version tags automatically publish bilingual GitHub Release notes after main CI for the same commit succeeds.
-
-[Compare 0.1.0…0.2.0](https://github.com/Fengyang-Conglomerate/fy-i18n-lang-tag/compare/v0.1.0...v0.2.0)
-
-## 0.1.0
-
-Initial public release: owned modern language-tag parsing and normalization, typed components, a `Tag` enum covering normal and pure private-use tags, syntax diagnostics, and optional `serde`. Supported `no_std` with required `alloc`; did not apply `u`/`t` extension-specific grammar.
+- Initial public release: `alloc`-based modern language tag parsing, canonicalization, and `Tag` enum.

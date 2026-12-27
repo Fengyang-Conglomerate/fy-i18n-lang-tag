@@ -1,26 +1,52 @@
-[package]
-name = "fy-i18n-lang-tag"
-version = "0.2.0"
+[workspace]
+members = [
+    "crates/core",
+    "crates/valid",
+    "crates/macro",
+    "crates/facade",
+]
+resolver = "3"
+
+[workspace.package]
+version = "0.3.0"
 edition = "2024"
-rust-version = "1.86"
-description = "Lightweight modern BCP 47 language tag parsing, normalization, and matching (no_std, Safe Rust)"
+rust-version = "1.88"
 license = "MIT OR Apache-2.0"
-readme = "README.md"
-keywords = ["bcp47", "rfc5646", "language-tag", "i18n", "localization"]
-categories = ["internationalization", "localization", "parser-implementations"]
 repository = "https://github.com/Fengyang-Conglomerate/fy-i18n-lang-tag"
+keywords = ["i18n", "locale", "language-tag", "uts35", "no-std"]
+categories = ["internationalization", "localization", "no-std", "parsing"]
 
-[package.metadata.docs.rs]
-all-features = true
+[workspace.dependencies]
+fy-refine = { version = "0.3", default-features = false }
+fy-i18n-lang-tag-core = { path = "crates/core", version = "0.3.0", default-features = false }
+fy-i18n-lang-tag-valid = { path = "crates/valid", version = "0.3.0", default-features = false }
+fy-i18n-lang-tag-macro = { path = "crates/macro", version = "0.3.0" }
+serde = { version = "1.0.99", default-features = false }
 
-[dependencies]
-serde = { version = "1", default-features = false, optional = true }
+[workspace.lints.rust]
+# Disallow unreachable `pub` items outside the crate to keep module boundaries clear
+unreachable_pub = "warn"
+# Enforce modern Rust idioms (e.g., explicit elided lifetimes `&Foo<'_>`)
+rust_2018_idioms = { level = "warn", priority = -1 }
+# Require documentation comments on all public items
+missing_docs = "warn"
+# Require public types to implement `Debug`
+missing_debug_implementations = "warn"
+# Require explicit `unsafe {}` blocks for unsafe operations inside `unsafe fn`
+unsafe_op_in_unsafe_fn = "deny"
 
-[features]
-default = []
-alloc = ["serde?/alloc"]
-serde = ["dep:serde"]
-unsafe = []
-
-[dev-dependencies]
-serde = { version = "1", features = ["derive"] }
+[workspace.lints.clippy]
+# Enforce Rust 2018 sibling module file layout; disallow legacy `mod.rs`
+mod_module_files = "deny"
+# Enable strict pedantic lints
+pedantic = { level = "warn", priority = -1 }
+# Check Cargo.toml metadata and dependency consistency
+cargo = { level = "warn", priority = -1 }
+# Require a `SAFETY` comment on every `unsafe` block and restrict each block to a single unsafe operation
+undocumented_unsafe_blocks = "deny"
+multiple_unsafe_ops_per_block = "deny"
+# Prevent implicit arithmetic overflow and unfinished placeholder macros in pure and invariant paths
+arithmetic_side_effects = "warn"
+todo = "warn"
+unimplemented = "warn"
+dbg_macro = "warn"
