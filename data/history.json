@@ -1,14 +1,14 @@
 {
   "schema": "repo",
   "repo": "Fengyang-Conglomerate/fy-i18n-lang-tag",
-  "updated_at": "2026-12-27",
+  "updated_at": "2026-12-28",
   "stars": [
     {
       "date": "2026-11-30",
       "value": 1
     },
     {
-      "date": "2026-12-27",
+      "date": "2026-12-28",
       "value": 1
     }
   ],
@@ -63,7 +63,7 @@
       },
       {
         "date": "2026-12-27",
-        "value": 45
+        "value": 63
       }
     ]
   }
