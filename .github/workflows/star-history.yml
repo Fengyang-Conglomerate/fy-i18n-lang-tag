@@ -38,7 +38,7 @@ jobs:
           fi
 
       - name: Generate star history charts via fy-starchart
-        uses: Fengyang-Conglomerate/fy-starchart-code@v0.2.0
+        uses: Fengyang-Conglomerate/fy-starchart-code@v0.3.0
         with:
           mode: repo
           target: ${{ github.repository }}
